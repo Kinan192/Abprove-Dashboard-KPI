@@ -86,7 +86,7 @@ const LIST_OF = { pattern: 'patterns', holders: 'patterns', import: 'patterns', 
 const needsAssessments = (screen) => ['monitor', 'assessment'].includes(screen);
 const params = () => new URLSearchParams(location.search);
 const endpoint = (month, screen) =>
-    `/hc/kpi-workspace?${new URLSearchParams({ cycle: month || '', include_assessments: needsAssessments(screen) ? '1' : '0' })}`;
+    `/hc/data/kpi-workspace?${new URLSearchParams({ cycle: month || '', include_assessments: needsAssessments(screen) ? '1' : '0' })}`;
 const screenOf = (c) => {
     const screen = params().get('screen');
     return SCREENS.includes(screen) ? screen : c.page === 'pengaturan' ? 'periods' : 'patterns';
@@ -920,7 +920,7 @@ function init(c, s) {
                 if (!(await confirm(`Gunakan pola KPI ${source.name} di ${monthLabel(month)}? Pola disalin sebagai pola baru; periode sumber tidak berubah. Penugasan disalin untuk orang yang masih memenuhi syarat dan belum memiliki pola.`, { label: 'Gunakan KPI' })))
                     return;
                 // Only the selected period is loaded; the source period's patterns are fetched on demand.
-                const origin = await api.request(`/hc/kpi-workspace?${new URLSearchParams({ cycle: from, only: 'patterns' })}`);
+                const origin = await api.request(`/hc/data/kpi-workspace?${new URLSearchParams({ cycle: from, only: 'patterns' })}`);
                 const r = await commit((next) => {
                     const result = copyPatterns(next, origin.data, month, ctx.index.people);
                     if (!result.patterns) throw new Error('Semua pola pada periode sumber sudah ada di periode ini.');

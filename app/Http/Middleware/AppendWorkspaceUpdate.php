@@ -28,13 +28,12 @@ class AppendWorkspaceUpdate
         $path = preg_replace('#^(unit|division|hc)/#', '', $request->path());
         $ids = null;
         $sections = match (true) {
-            $path === 'approvals/bulk', $path === 'assessments', str_starts_with($path, 'assessments/') => ['assessments', 'assessmentTemplates', 'notifications', 'navCounts'],
+            $path === 'assessments', str_starts_with($path, 'assessments/') => ['assessments', 'assessmentTemplates', 'notifications', 'navCounts'],
             $path === 'profile' => ['accounts', 'profiles'],
             str_starts_with($path, 'organization/positions') => ['positions'],
-            str_starts_with($path, 'organization/employees'), $path === 'employees/transfers' => ['staff', 'notifications', 'navCounts'],
+            str_starts_with($path, 'organization/employees'), $path === 'employees/transfer' => ['staff', 'notifications', 'navCounts'],
             str_starts_with($path, 'organization/'), $path === 'heads/reassign' => ['accounts', 'divisions', 'units', 'kpiUnits', 'heads', 'notifications', 'navCounts'],
-            str_starts_with($path, 'kpi-templates') => ['kpis'],
-            $path === 'cycles', str_starts_with($path, 'cycles/') => ['cycles', 'notifications', 'navCounts'],
+            str_starts_with($path, 'cycles/') => ['cycles', 'notifications', 'navCounts'],
             $path === 'notifications/read' => ['notifications'],
             default => null,
         };
@@ -64,7 +63,7 @@ class AppendWorkspaceUpdate
             $payload['workspace'] = $update;
         } catch (Throwable $error) {
             report($error);
-            $payload['workspace_refresh_required'] = true;
+            $payload['workspaceRefreshRequired'] = true;
         }
         $response->setData($payload);
 

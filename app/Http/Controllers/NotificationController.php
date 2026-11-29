@@ -6,6 +6,7 @@ use App\Http\Requests\Notification\NotificationReadRequest;
 use App\Queries\AssessmentTasks;
 use App\Services\IdentityAccess\MutationRunner;
 use App\Services\Notification\NotificationReads;
+use App\Support\ApiJson;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -18,7 +19,7 @@ class NotificationController extends Controller
         $d = $r->validate(['cycle_id' => ['required', 'integer', 'min:1'], 'page' => ['sometimes', 'integer', 'min:1'], 'per_page' => ['sometimes', 'integer', 'min:1', 'max:100']]);
         $cycle = $this->tasks->cycle($d['cycle_id']) ?? abort(404);
 
-        return response()->json($this->tasks->page($r->attributes->get('access_context'), $cycle, $d['per_page'] ?? 25, $d['page'] ?? 1)->withPath($r->url()));
+        return ApiJson::page($this->tasks->page($r->attributes->get('access_context'), $cycle, $d['per_page'] ?? 25, $d['page'] ?? 1));
     }
 
     public function read(NotificationReadRequest $r, MutationRunner $mutations, NotificationReads $reads): JsonResponse

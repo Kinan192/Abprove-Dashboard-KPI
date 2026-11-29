@@ -91,7 +91,7 @@ export function createApi(c) {
                 if (result.workspace) workspaceUpdates.push(result.workspace);
                 else if (
                     Object.hasOwn(result, 'replayed') ||
-                    result.workspace_refresh_required
+                    result.workspaceRefreshRequired
                 )
                     refreshRequired = true;
             }

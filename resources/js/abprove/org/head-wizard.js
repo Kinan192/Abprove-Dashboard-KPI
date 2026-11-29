@@ -14,7 +14,7 @@ const PAIR = ['move', 'swap'];
 
 /**
  * Head changes for units and divisions. Every step after "Tujuan" is driven by
- * GET /heads/preview; the confirmation sends the assignment ids returned by that preview.
+ * POST /heads/reassign-preview; the confirmation sends the assignment ids returned by that preview.
  */
 export function initHeadWizard(s) {
     const dialog = $('#head-dialog'),
@@ -81,7 +81,7 @@ export function initHeadWizard(s) {
                 if (op !== 'swap') query.set('user_id', user);
                 controller?.abort();
                 controller = new AbortController();
-                preview = (await s.api.request('/heads/preview?' + query, 'GET', null, { signal: controller.signal })).data;
+                preview = (await s.api.request('/heads/reassign-preview', 'POST', Object.fromEntries(query), { signal: controller.signal })).data;
             },
         },
         3: {
@@ -95,11 +95,11 @@ export function initHeadWizard(s) {
                     card.append(
                         node('h3', `${AREAS[x.area].label} ${x.name}`),
                         pairs([
-                            ...(x.division_name ? [['Divisi', x.division_name]] : []),
+                            ...(x.divisionName ? [['Divisi', x.divisionName]] : []),
                             ['Kepala saat ini', x.current ? `${x.current.name} (sejak ${when(x.current.since)})` : 'Belum ada'],
                             ['Kepala sesudah', x.next?.name || 'Belum ada'],
                             ['Perubahan', x.changed ? 'Berubah' : 'Tetap'],
-                            ['Penilaian non-Final', `${x.pending_assessments} penilaian`],
+                            ['Penilaian non-Final', `${x.pendingAssessments} penilaian`],
                         ]),
                     );
                     cards.append(card);
@@ -140,16 +140,16 @@ export function initHeadWizard(s) {
                 operation: op,
                 area,
                 area_id: source.id,
-                expected_assignment_id: source.current?.assignment_id ?? null,
+                expected_assignment_id: source.current?.assignmentId ?? null,
                 confirmed: true,
                 reason,
             };
         if (PAIR.includes(op))
             Object.assign(payload, {
                 target_area_id: target.id,
-                target_expected_assignment_id: target.current?.assignment_id ?? null,
+                target_expected_assignment_id: target.current?.assignmentId ?? null,
             });
-        if (op !== 'swap') payload.user_id = source.next.user_id;
+        if (op !== 'swap') payload.user_id = source.next.userId;
         await s.api.perform(form, async () => {
             await s.api.request('/heads/reassign', 'POST', payload);
             await s.refresh();

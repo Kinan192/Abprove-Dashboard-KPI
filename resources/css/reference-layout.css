@@ -51,15 +51,6 @@ body[data-app-shell] [data-previous-cell] [data-previous]::before {
 body[data-app-shell] [data-previous-cell] [data-previous] {
     @apply text-[13px];
 }
-.reference-kpi-history > summary {
-    @apply list-none;
-}
-.reference-kpi-history > summary::-webkit-details-marker {
-    @apply hidden;
-}
-.reference-kpi-history[open] > summary svg:last-child {
-    @apply transform-[rotate(180deg)];
-}
 
 /* Status text stays explicit in rails, tables, filters and progress captions. */
 body[data-app-shell] [data-status],
@@ -161,9 +152,6 @@ body[data-app-shell] .reference-kpi-table .icon-button {
 }
 .reference-kpi-name input:focus {
     @apply bg-paper border-line;
-}
-.reference-kpi-history {
-    @apply border-0;
 }
 .reference-setting-row {
     @apply flex items-center justify-between gap-5 py-3.5 px-4 border-b border-b-line;
@@ -469,15 +457,6 @@ body[data-app-shell] .reference-heat td:first-child strong {
 .reference-heat td.month-empty {
     @apply text-muted;
 }
-.reference-kpi-definition .kpi-definition-meta {
-    @apply grid grid-cols-[minmax(0,1.6fr)_minmax(170px,1fr)_minmax(_170px,1fr_)] gap-5;
-}
-.section-tabs {
-    @apply flex flex-wrap w-fit max-w-full;
-}
-.section-tabs a {
-    @apply no-underline;
-}
 .coverage-link {
     @apply block no-underline;
 }
@@ -528,63 +507,6 @@ body[data-app-shell] .reference-kpi-table th:nth-child(9) {
 }
 .reference-kpi-table tfoot td {
     @apply bg-subtle font-[650];
-}
-body[data-app-shell][data-role='hc'] .reference-kpi-table .kpi-table-summary {
-    @apply flex items-center justify-between flex-wrap gap-y-1 gap-x-5;
-}
-body[data-app-shell][data-role='hc'] .reference-kpi-table .kpi-table-actions {
-    @apply flex items-center flex-wrap gap-y-1 gap-x-5;
-}
-body[data-app-shell][data-role='hc']
-    .reference-kpi-table
-    .kpi-table-actions
-    button {
-    @apply min-h-8;
-}
-@media (min-width: 901px) {
-    body[data-app-shell][data-role='hc'] .reference-kpi-table th {
-        @apply py-[7px] px-2;
-    }
-    body[data-app-shell][data-role='hc'] .reference-kpi-table tbody td {
-        @apply py-1 px-2;
-    }
-    body[data-app-shell][data-role='hc'] .reference-kpi-table .field {
-        @apply h-8 min-h-8 p-1 leading-[20px];
-    }
-    body[data-app-shell][data-role='hc'] .reference-kpi-table tfoot td {
-        @apply py-1 px-2;
-    }
-    body[data-app-shell][data-role='hc'] .reference-kpi-table th:nth-child(1) {
-        @apply w-[3%];
-    }
-    body[data-app-shell][data-role='hc'] .reference-kpi-table th:nth-child(2) {
-        @apply w-[12%];
-    }
-    body[data-app-shell][data-role='hc'] .reference-kpi-table th:nth-child(3) {
-        @apply w-[24%];
-    }
-    body[data-app-shell][data-role='hc'] .reference-kpi-table th:nth-child(4),
-    body[data-app-shell][data-role='hc'] .reference-kpi-table th:nth-child(5) {
-        @apply w-[13%];
-    }
-    body[data-app-shell][data-role='hc'] .reference-kpi-table th:nth-child(6) {
-        @apply w-[15%];
-    }
-    body[data-app-shell][data-role='hc'] .reference-kpi-table th:nth-child(7),
-    body[data-app-shell][data-role='hc'] .reference-kpi-table th:nth-child(8) {
-        @apply w-[7%];
-    }
-    body[data-app-shell][data-role='hc'] .reference-kpi-table th:nth-child(9) {
-        @apply w-[6%];
-    }
-}
-@media (max-width: 900px) {
-    body[data-app-shell][data-role='hc']
-        .reference-kpi-table
-        .kpi-table-actions
-        button {
-        @apply min-h-11;
-    }
 }
 body[data-app-shell] .workspace-v4 .data-table td p {
     @apply mt-px leading-[16px];
@@ -644,9 +566,6 @@ body[data-app-shell] .workspace-v4 .reference-person span.block {
     .reference-home-grid > aside {
         @apply grid grid-cols-2 gap-5;
     }
-    .reference-kpi-definition .kpi-definition-meta {
-        @apply grid-cols-[minmax(0,1fr)_1fr];
-    }
 }
 @media (max-width: 600px) {
     body[data-app-shell][data-role='hc'] .reference-ranking-table td {
@@ -664,13 +583,6 @@ body[data-app-shell] .workspace-v4 .reference-person span.block {
     }
     .reference-setting-value {
         @apply min-w-0 max-w-[54%];
-    }
-    .reference-home-grid > aside,
-    .reference-kpi-definition .kpi-definition-meta {
-        @apply grid-cols-2;
-    }
-    .reference-kpi-definition .kpi-definition-meta {
-        @apply grid-cols-[minmax(0,1fr)];
     }
     .reference-home-grid > aside {
         @apply grid-cols-[minmax(0,1fr)];
@@ -726,15 +638,6 @@ body[data-app-shell] .workspace-v4 .reference-person span.block {
 .kpi-workspace .table-wrap {
     @apply border-0 rounded-none;
 }
-.kpi-workspace .kpi-workspace-footer {
-    @apply py-3 px-4 border-t border-t-line;
-}
-.kpi-workspace .reference-kpi-history {
-    @apply border-0 p-0;
-}
-.kpi-workspace .kpi-definition-meta {
-    @apply mt-3;
-}
 .period-tabs-row {
     @apply justify-start;
 }
@@ -746,25 +649,5 @@ body[data-app-shell] .workspace-v4 .reference-person span.block {
     .period-page-heading,
     .kpi-workspace .card-toolbar {
         @apply items-stretch;
-    }
-}
-.kpi-flow-hint {
-    @apply flex flex-wrap gap-y-1 gap-x-2 -mt-1.5 mb-0 mx-0 py-[9px] px-3 border border-line rounded-control bg-subtle text-muted text-[12px] leading-[18px];
-}
-.kpi-form-section + .kpi-form-section {
-    @apply pt-4 border-t border-t-line;
-}
-.kpi-form-title {
-    @apply mt-0 mb-2.5 mx-0 text-muted text-[11px] font-bold tracking-[0.08em] uppercase;
-}
-.kpi-form-grid {
-    @apply grid grid-cols-2 gap-3;
-}
-.kpi-form-span {
-    @apply col-span-full;
-}
-@media (max-width: 600px) {
-    .kpi-form-grid {
-        @apply grid-cols-[minmax(0,1fr)];
     }
 }

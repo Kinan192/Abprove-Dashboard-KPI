@@ -866,7 +866,7 @@ function histogram(state) {
             : '';
     $('[data-dashboard-histogram-caption]').textContent =
         (h.total
-            ? `${fmt(h.total)} hasil Final dari ${fmt(m.total)} subjek · interval ${h.bin_width} poin · nilai ${shown[0].lower}–${shown.at(-1).upper}.`
+            ? `${fmt(h.total)} hasil Final dari ${fmt(m.total)} subjek · interval ${h.binWidth} poin · nilai ${shown[0].lower}–${shown.at(-1).upper}.`
             : m.total
               ? `Belum ada hasil Final${h.excluded ? ' bernilai 0–100' : ''} dari ${fmt(m.total)} subjek.`
               : 'Belum ada subjek dalam cakupan pada periode ini.') + excluded;

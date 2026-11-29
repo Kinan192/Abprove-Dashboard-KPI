@@ -9,15 +9,12 @@ class FrontendPages
     {
         $parts = explode('/', trim($path, '/'));
         $last = $parts[1] ?? 'dashboard';
-        if ($last === 'assessments') {
-            return isset($parts[2]) ? 'detail' : 'submissions';
-        }
         if ($last === 'organization') {
             return $parts[2] ?? 'organization';
         }
 
         return match ($last) {
-            'cycles' => 'settings', 'kpi-templates' => isset($parts[2]) ? 'template-editor' : 'templates',
+            'kpi-templates' => 'templates',
             default => $last,
         };
     }

@@ -22,7 +22,9 @@ class ActiveContext
 
             return response()->json(['message' => 'Silakan login.', 'code' => 'UNAUTHENTICATED'], 401);
         }
-        $user = User::find($request->user()->id);
+        // The Better Auth guard has just loaded the user and resolved its scope in this request; reuse both.
+        $resolved = $request->attributes->get('better_auth_context');
+        $user = $resolved ? $request->user() : User::find($request->user()->id);
         $last = $request->session()->get('last_activity_at');
         if (! $user?->is_active || ($last && now()->timestamp - $last >= 1800)) {
             app(BetterAuth::class)->expire($request);
@@ -35,7 +37,7 @@ class ActiveContext
             return response()->json(['message' => 'Sesi berakhir atau akun dinonaktifkan.', 'code' => 'SESSION_EXPIRED'], 401);
         }
         Auth::setUser($user);
-        $ctx = $this->scopes->resolve($user);
+        $ctx = $resolved && $resolved->userId === (int) $user->id ? $resolved : $this->scopes->resolve($user);
         if ($role && $ctx->role !== $role) {
             abort(403, 'Role tidak berwenang.');
         }

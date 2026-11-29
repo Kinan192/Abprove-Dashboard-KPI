@@ -103,7 +103,8 @@ class DashboardSummary
         return $rows;
     }
 
-    private function counts(Collection $rows): array
+    /** Totals per status (plus `total`) of statusGroups() rows. */
+    public function counts(Collection $rows): array
     {
         $counts = array_fill_keys(self::STATUSES, 0);
         foreach ($rows as $row) {

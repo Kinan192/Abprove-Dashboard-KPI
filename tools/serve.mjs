@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import {
     closeSync,
@@ -121,6 +121,38 @@ async function inspect(service, project) {
     return 'ready';
 }
 
+/**
+ * PHP's built-in server compiles every file again on each request unless OPcache is on, which makes each
+ * request about four times slower. Timestamps are still checked on every request, so edits show up at once.
+ * Falls back to plain PHP when the extension is not available.
+ */
+function opcacheArgs() {
+    const available = (args) =>
+        spawnSync(
+            'php',
+            [
+                ...args,
+                '-r',
+                'exit(function_exists("opcache_get_status") ? 0 : 1);',
+            ],
+            { windowsHide: true },
+        ).status === 0;
+    const settings = [
+        '-d',
+        'opcache.enable=1',
+        '-d',
+        'opcache.enable_cli=1',
+        '-d',
+        'opcache.validate_timestamps=1',
+        '-d',
+        'opcache.revalidate_freq=0',
+    ];
+    if (available([])) return settings;
+    if (available(['-d', 'zend_extension=opcache']))
+        return ['-d', 'zend_extension=opcache', ...settings];
+    return [];
+}
+
 function launch(name, command, args) {
     const child = spawn(command, args, {
         cwd: projectRoot,
@@ -212,6 +244,7 @@ async function start() {
     } else console.log('Menggunakan Better Auth project yang sudah aktif.');
     if (appState === 'free') {
         const child = launch('Laravel', 'php', [
+            ...opcacheArgs(),
             '-S',
             `127.0.0.1:${appPort}`,
             '-t',

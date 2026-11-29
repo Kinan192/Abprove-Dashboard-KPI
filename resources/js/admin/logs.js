@@ -37,33 +37,33 @@ const renderers = {
         button.dataset.auditOpen = event.id;
         detail.append(button);
         return row(
-            when(event.recorded_at),
-            event.actor_name || 'Sistem',
-            ROLE_LABELS[event.actor_role_key] || '-',
+            when(event.recordedAt),
+            event.actorName || 'Sistem',
+            ROLE_LABELS[event.actorRoleKey] || '-',
             activityLabel(event.action),
-            [event.summary, event.reason].filter(Boolean).join(' · ') || `${event.subject_type} #${event.subject_id}`,
+            [event.summary, event.reason].filter(Boolean).join(' · ') || `${event.subjectType} #${event.subjectId}`,
             detail,
         );
     },
     login: (event) => {
         const account = node('td');
-        if (event.user_name) account.append(node('strong', event.user_name, 'block'), node('span', ROLE_LABELS[event.role_key] || '-', 'text-xs text-muted'));
+        if (event.userName) account.append(node('strong', event.userName, 'block'), node('span', ROLE_LABELS[event.roleKey] || '-', 'text-xs text-muted'));
         else account.append(node('span', 'Tidak dikenal', 'text-muted'));
         return row(
-            when(event.occurred_at),
+            when(event.occurredAt),
             account,
             event.identifier,
             badge(...(LOGIN_EVENTS[event.event] || ['Belum', event.event])),
-            node('td', event.ip_address || '-', 'num'),
-            node('td', event.user_agent || '-', 'admin-ellipsis'),
+            node('td', event.ipAddress || '-', 'num'),
+            node('td', event.userAgent || '-', 'admin-ellipsis'),
         );
     },
     email: (mail) => {
         const state = badge(...(EMAIL_STATUS[mail.status] || ['Belum', mail.status]));
         if (mail.error) state.title = mail.error;
         const recipient = node('td');
-        recipient.append(node('strong', mail.recipient_name, 'block'), node('span', `${mail.recipient_email} · ${ROLE_LABELS[mail.recipient_role] || ''}`, 'text-xs text-muted'));
-        return row(when(mail.created_at), recipient, monthLabel(mail.assessment_month), mail.subject, state, mail.sender_name);
+        recipient.append(node('strong', mail.recipientName, 'block'), node('span', `${mail.recipientEmail} · ${ROLE_LABELS[mail.recipientRole] || ''}`, 'text-xs text-muted'));
+        return row(when(mail.createdAt), recipient, monthLabel(mail.assessmentMonth), mail.subject, state, mail.senderName);
     },
 };
 
@@ -88,7 +88,7 @@ export function initLogs(config) {
                 emptyText: 'Belum ada log yang cocok dengan filter.',
                 renderRow: renderers[type],
                 onLoaded: (result) => {
-                    $('[data-log-count]', panel).textContent = `${result.total} entri`;
+                    $('[data-log-count]', panel).textContent = `${result.meta.total} entri`;
                 },
             }),
         );
@@ -110,8 +110,8 @@ export function initLogs(config) {
         const summary = node('dl', null, 'record-detail detail-summary');
         for (const [term, value] of [
             ['Tindakan', activityLabel(data.action)],
-            ['Pelaku', data.actor_name || 'Sistem'],
-            ['Waktu (WIB)', when(data.recorded_at)],
+            ['Pelaku', data.actorName || 'Sistem'],
+            ['Waktu (WIB)', when(data.recordedAt)],
         ])
             summary.append(node('dt', term), node('dd', value));
         const table = node('table', null, 'data-table admin-diff');

@@ -104,10 +104,10 @@ export function initStaffImport(s) {
             tr.append(
                 node('td', String(row.line), 'num'),
                 node('td', row.nip || '-'),
-                node('td', row.full_name || '-'),
-                node('td', row.position_name || row.position_code || '-'),
-                node('td', row.unit_name ? `${row.unit_name} · ${row.division_name}` : row.unit_code || '-'),
-                node('td', /^\d{4}-\d{2}$/.test(row.effective_month) ? monthLabel(row.effective_month) : row.effective_month || '-'),
+                node('td', row.fullName || '-'),
+                node('td', row.positionName || row.positionCode || '-'),
+                node('td', row.unitName ? `${row.unitName} · ${row.divisionName}` : row.unitCode || '-'),
+                node('td', /^\d{4}-\d{2}$/.test(row.effectiveMonth) ? monthLabel(row.effectiveMonth) : row.effectiveMonth || '-'),
                 state,
             );
             columns.forEach((label, i) => (tr.cells[i].dataset.label = label));
@@ -158,13 +158,14 @@ export function initStaffImport(s) {
     form.addEventListener('submit', async (event) => {
         event.preventDefault();
         if (!preview?.valid) return;
-        const rows = preview.rows.map(({ line, nip, full_name, position_code, unit_code, effective_month }) => ({
+        // Preview rows come back camelCase; the import request takes the sheet's snake_case field names.
+        const rows = preview.rows.map(({ line, nip, fullName, positionCode, unitCode, effectiveMonth }) => ({
             line,
             nip,
-            full_name,
-            position_code,
-            unit_code,
-            effective_month,
+            full_name: fullName,
+            position_code: positionCode,
+            unit_code: unitCode,
+            effective_month: effectiveMonth,
         }));
         const done = await s.api.perform(form, async () => {
             let result;

@@ -40,7 +40,7 @@ const OPERATIONS = { assign: 'Penetapan awal', replace: 'Ganti kepala', move: 'P
 const DAY = 86_400_000;
 const wibDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' });
 
-/** Super HC activity history: GET /hc/audit pages on the server; snapshots load per row on demand. */
+/** Super HC activity history: GET /hc/data/activities pages on the server; snapshots load per row on demand. */
 export function initActivity(s) {
     const root = $('[data-activity-root]'),
         periodSelect = $('[data-activity-period]', root),
@@ -71,8 +71,8 @@ export function initActivity(s) {
             summary = node('dl', null, 'record-detail detail-summary');
         for (const [term, value] of [
             ['Tindakan', activityLabel(event.action)],
-            ['Pelaku', `${event.actor_name || 'Sistem'}${event.actor_role ? ` · ${ROLE_LABELS[event.actor_role] || event.actor_role}` : ''}`],
-            ['Waktu (WIB)', when(event.recorded_at)],
+            ['Pelaku', `${event.actorName || 'Sistem'}${event.actorRole ? ` · ${ROLE_LABELS[event.actorRole] || event.actorRole}` : ''}`],
+            ['Waktu (WIB)', when(event.recordedAt)],
             ['Alasan', event.reason || '-'],
         ])
             summary.append(node('dt', term), node('dd', value));
@@ -107,12 +107,12 @@ export function initActivity(s) {
     const table = remoteTable({
         api: s.api,
         root,
-        endpoint: '/audit',
+        endpoint: '/data/activities',
         key: 'activities',
         columns: 5,
         emptyText: 'Tidak ada aktivitas sesuai filter.',
         onLoaded: (result) => {
-            $('[data-activity-count]', root).textContent = `${result.total} aktivitas`;
+            $('[data-activity-count]', root).textContent = `${result.meta.total} aktivitas`;
         },
         renderRow(event) {
             const tr = node('tr'),
@@ -122,8 +122,8 @@ export function initActivity(s) {
             button.dataset.activityId = event.id;
             detail.append(button);
             tr.append(
-                node('td', when(event.recorded_at), 'text-xs whitespace-nowrap'),
-                node('td', event.actor_name || 'Sistem', 'font-semibold'),
+                node('td', when(event.recordedAt), 'text-xs whitespace-nowrap'),
+                node('td', event.actorName || 'Sistem', 'font-semibold'),
                 node('td', activityLabel(event.action)),
                 node('td', [event.summary, event.reason].filter(Boolean).join(' · ') || '-', 'finding-cell'),
                 detail,

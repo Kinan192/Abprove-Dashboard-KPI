@@ -1,11 +1,63 @@
-# Routes v3
+# Routes v4
 
-Sumber aktif `routes/web.php` (login/logout dan include) dengan `routes/web/roles.php` (halaman dan data bersama KU/KD/HC), `routes/web/hc.php` (Super HC), dan `routes/web/admin.php` (Admin). Lihat daftar endpoint melalui `php artisan route:list --except-vendor`.
+Sumber aktif: `routes/web.php` (login/logout dan include), `routes/web/roles.php` (halaman dan data bersama KU/KD/HC, termasuk bacaan JSON Super HC), `routes/web/hc.php` (halaman dan mutasi Super HC), dan `routes/web/admin.php` (Admin). Daftar lengkap: `php artisan route:list --except-vendor`.
 
-Seluruh route bisnis menggunakan web/CSRF, guard Better Auth, konteks role dan schema.v2. GET HTML dirender Blade; JSON serta mutasi memerlukan domain v2 dan migration auth. GET /{unit|division|hc}/data/workspace menyediakan DTO terikat scope untuk aplikasi berakun. Tidak ada endpoint draft/start/submit parsial/publish terpisah atau finalisasi HC.
+Seluruh route bisnis memakai web/CSRF, guard Better Auth, konteks role (`context:<role>`, scope data ditentukan server) dan `schema.v2`. Prefix role: `unit` (Kepala Unit), `division` (Kepala Divisi), `hc` (Super HC), `admin`.
 
-Role prefix: unit, division, hc, admin. Admin (`/admin`) memiliki `accounts` (CRUD akun, `GET /admin/data/accounts` berpaginasi), `logs` (`GET /admin/data/logs/{audit|login|email}` berpaginasi, `GET /admin/data/logs/audit/{id}`), dan `reminders` (`GET /admin/data/reminders/preview`, `POST /admin/reminders`). Super HC tidak memiliki endpoint akun. CRUD organisasi/KPI/periode berada pada hc, termasuk `GET /hc/heads/preview` + `POST /hc/heads/reassign` (ganti/pindah/tukar/lepas kepala), `POST /hc/employees/transfer-preview` + `POST /hc/employees/transfers` (mutasi staf massal), dan `GET /hc/audit` (aktivitas berpaginasi). Pengisian staf ada di unit; pengisian Kepala Unit serta approve/return/bulk staf ada di division. Profil/notifikasi tersedia pada prefix sesuai role. `GET/PUT /hc/kpi-workspace?cycle=YYYY-MM[&include_assessments=1]` melayani dokumen KPI v2 (`periods`, `patterns`, `patternAssignments`; satu pola per orang per periode, pola diterapkan wajib 100%) beserta orang eligible, jabatan, kesiapan per periode, dan KPI lama yang dapat dikonversi; baris monitoring hanya dikirim bila diminta. `GET /{unit|division|hc}/data/workspace?page=<profil>&only[]=…` hanya memuat section dan jendela bulan profil halaman.
+## Konvensi URL
 
-`GET /{unit|division|hc}/data/dashboard?cycle=YYYY-MM` mengembalikan ringkasan dashboard teragregasi SQL untuk scope role (metrik + pembanding bulan lalu, ketuntasan terhadap roster bulan itu, tren 12 bulan bergulir, sebaran kategori, indikator terendah/tertinggi, tugas prioritas, jadwal periode UTC, progres per divisi/unit/staf, dan aktivitas terbaru khusus HC). Halaman dashboard merender seluruh angka dari endpoint ini, bukan dari histori assessment di workspace.
+| Jenis | Bentuk | Catatan |
+|---|---|---|
+| Halaman | `GET /{role}/<halaman>` | Selalu HTML (Blade lewat `FrontendController`), tidak pernah JSON. Dikirim dengan `Vary: Accept`. |
+| Bacaan JSON | `GET /{role}/data/<sumber>` | Selalu JSON, tidak pernah HTML. |
+| Mutasi | `POST/PUT/PATCH/DELETE /{role}/<resource>[/{id}][/<aksi>]` | Aksi berupa kata kerja: `approve`, `return`, `adjust`, `resubmit`, `withdraw`, `bulk-approve`, `transfer`, `reassign`, `import`, `grant`, `reject`, `cancel`, `close`, `read`. |
+| Pratinjau mutasi | `POST /{role}/<resource>/<aksi>-preview` | Tidak menyimpan apa pun: `employees/import-preview`, `employees/transfer-preview`, `heads/reassign-preview`, `kpi-workspace/import-preview`. |
 
-Dashboard juga mengirim `performance: { level, rows: [{ id, name, average, total }] }`: rerata nilai Final per divisi untuk Super HC, per unit untuk Kepala Divisi, dan indikator KPI terendah untuk Kepala Unit. `total` adalah jumlah hasil Final yang menjadi sampel, bukan seluruh roster. Area eligible tanpa hasil Final tetap ada dengan `average: null` dan `total: 0`; jangan mengubahnya menjadi nilai nol. Tren visual memakai rerata nilai Final saja; ketuntasan tetap tersedia dalam metrik dan tabel pendukung.
+## Konvensi respons
+
+- **Kunci respons camelCase** (`lockVersion`, `unitName`, `assessmentId`). Konversi dilakukan terpusat oleh middleware `CamelCaseJson` untuk semua JSON di bawah `/unit`, `/division`, `/hc`, `/admin`; ekspor periode yang di-stream dikonversi di `ReportingController`. Helper: `App\Support\ApiJson`.
+- **Yang tidak dikonversi:**
+  - kode enum yang dipakai sebagai kunci map (`not_started`, `not_assessed`, `unit_head`, `kepala_unit`, `kepala_divisi`, `super_hc`), karena itu data, bukan nama field;
+  - isi snapshot tersimpan (`before`, `after`, `actorSnapshot`, `details`, `metadata`, `payload`);
+  - `errors` validasi, karena kuncinya nama field request.
+- **Field request tetap snake_case** (nama field form dan aturan FormRequest), misalnya `lock_version`, `cycle_id`, `request_id`.
+- **Daftar berpaginasi:** `{ data: [...], meta: { currentPage, lastPage, perPage, total } }`.
+- **Mutasi:** `{ data, replayed }` lewat `MutationRunner` (idempoten per `request_id`), ditambah `workspace` (delta section halaman) atau `workspaceRefreshRequired: true` dari `AppendWorkspaceUpdate`.
+- **Error:** `{ message, code }` dengan status yang sesuai (403, 404, 409, 422, 503); error validasi menambah `errors`.
+
+## Kinerja dan keamanan
+
+- **Autentikasi per request:** guard Better Auth memuat user dan me-resolve scope sekali; `ActiveContext` memakai hasil yang sama (atribut request `better_auth_context`), dan cek schema v2 (`DomainSchema::ready`) dijalankan sekali per request. `auth_sessions.last_activity_at` ditulis paling sering sekali per menit, sehingga batas idle 30 menit bisa berakhir paling cepat satu menit lebih awal, tidak pernah lebih lambat.
+- **Konversi camelCase** dilakukan dari data asli respons (`JsonResponse::$original`), tanpa decode JSON ulang.
+- **Header keamanan** (`SecurityHeaders`) di semua respons web: `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy: same-origin`, HSTS saat HTTPS, dan `X-Powered-By` dihapus. JSON selalu `Cache-Control: no-store, private`.
+- **Server:** `npm start` menjalankan PHP dengan OPcache bila ekstensinya tersedia (timestamp tetap dicek tiap request). Produksi wajib OPcache, `php artisan optimize`, dan `APP_DEBUG=false` (dengan debug aktif, respons error JSON memuat stack trace).
+
+## Bacaan JSON
+
+Untuk semua role assessment (`/{unit|division|hc}/data/...`):
+
+- `workspace?page=<profil>&only[]=…`: DTO terikat scope; section dan jendela bulan mengikuti profil halaman (`AbproveDesign::WORKSPACE_PROFILES`).
+- `dashboard?cycle=YYYY-MM`: ringkasan dashboard teragregasi SQL (metrik dan pembanding bulan lalu, ketuntasan, sebaran nilai, tugas, jadwal periode UTC beserta perpanjangan, progres per divisi/unit/staf).
+- `insights?cycle_id=…`: data halaman laporan/analitik (status per unit, progres divisi, skor, temuan, peringkat).
+- `report-export?period=month|quarter|semester|year&year=…[&index=…]`: data ekspor periode; `items` dan `definitions` berupa baris posisional yang di-stream.
+- `notifications?cycle_id=…` (berpaginasi).
+- `assessments/{id}/timeline` dan `assessment-history?cycle_id=…&employee_id|subject_user_id=…`: riwayat penilaian.
+
+Khusus Super HC (`/hc/data/...`): `activities` (berpaginasi) dan `activities/{id}`, `extensions?cycle=YYYY-MM`, `kpi-workspace?cycle=YYYY-MM[&include_assessments=1|&only=patterns]` (dokumen KPI & Periode: `periods`, `patterns`, `patternAssignments`, kesiapan, KPI lama yang dapat dikonversi), dan `organization/{divisions|units|positions|employees}/{id}` (riwayat kepala/penempatan).
+
+Admin (`/admin/data/...`): `accounts` (berpaginasi), `logs/{audit|login|email}` (berpaginasi) dan `logs/audit/{id}`, `reminders/settings`, `reminders/cycles`, `reminders/preview`.
+
+## Mutasi per role
+
+- **Kepala Unit:** `POST assessments`, `assessments/{id}/resubmit|withdraw`, `extensions`, `extensions/{id}/cancel`.
+- **Kepala Divisi:** `POST assessments` (nilai Kepala Unit), `assessments/{id}/approve|adjust|return|resubmit`, `assessments/bulk-approve`, `extensions`, `extensions/{id}/cancel`.
+- **Super HC:**
+  - Organisasi: `POST/PATCH/DELETE organization/{resource}[/{id}]`.
+  - Staf: `employees/import-preview` + `employees/import`, `employees/transfer-preview` + `employees/transfer`.
+  - Kepala: `heads/reassign-preview` + `heads/reassign`.
+  - KPI & Periode: `PUT kpi-workspace`, `kpi-workspace/import-preview` + `kpi-workspace/import`.
+  - Periode dan perpanjangan: `cycles/{id}/close`, `extensions/grant`, `extensions/{id}/approve|reject`.
+- **Semua role:** `POST notifications/read`, `POST profile`.
+- **Admin:** `POST/PATCH/DELETE accounts[/{id}]`, `POST reminders`, `PUT reminders/settings`, `POST profile`.
+
+Tidak ada endpoint draft/start/submit parsial/publish terpisah atau finalisasi HC. Master KPI lama (`kpi-templates` CRUD, `/hc/import`) dan CRUD periode (`/hc/cycles`) sudah dihapus; KPI dan periode dikelola lewat `kpi-workspace`.

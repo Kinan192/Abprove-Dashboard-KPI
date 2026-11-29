@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\AccountRequest;
 use App\Services\Admin\AccountService;
 use App\Services\IdentityAccess\MutationRunner;
+use App\Support\ApiJson;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -23,7 +24,7 @@ class AccountController extends Controller
             'per_page' => ['sometimes', 'integer', 'between:10,100'],
         ]);
 
-        return response()->json($this->accounts->paginate(array_filter($filters, fn ($v) => $v !== null && $v !== '')));
+        return ApiJson::page($this->accounts->paginate(array_filter($filters, fn ($v) => $v !== null && $v !== '')));
     }
 
     public function store(AccountRequest $r): JsonResponse

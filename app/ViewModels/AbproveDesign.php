@@ -22,7 +22,7 @@ class AbproveDesign
     public const VIEWS = [
         'ku' => ['dashboard', 'nilai', 'pengajuan', 'riwayat', 'kpi', 'tim', 'panduan', 'profil', 'notifikasi'],
         'kd' => ['dashboard', 'persetujuan', 'kpi', 'nilai-kepala', 'tim', 'panduan', 'profil', 'notifikasi'],
-        'hc' => ['dashboard', 'rekap', 'perpanjangan', 'karyawan', 'struktur', 'jabatan', 'kpi', 'pengaturan', 'aktivitas', 'impor', 'panduan', 'profil', 'notifikasi'],
+        'hc' => ['dashboard', 'rekap', 'perpanjangan', 'karyawan', 'struktur', 'jabatan', 'kpi', 'pengaturan', 'aktivitas', 'panduan', 'profil', 'notifikasi'],
         'adm' => ['akun', 'log', 'pengingat', 'panduan', 'profil'],
     ];
 
@@ -90,7 +90,7 @@ class AbproveDesign
             'tim' => $this->role === 'ku' ? 'Anggota Unit' : 'Tim Divisi',
             'rekap' => 'Rekap penilaian', 'karyawan','struktur','jabatan' => 'Struktur & Staf', 'akun' => 'Akun pengguna',
             'log' => 'Log sistem', 'pengingat' => 'Pengingat email',
-            'pengaturan' => 'Pengaturan Periode', 'aktivitas' => 'Riwayat aktivitas', 'impor' => 'Upload master KPI',
+            'pengaturan' => 'Pengaturan Periode', 'aktivitas' => 'Riwayat aktivitas',
             'perpanjangan' => 'Perpanjangan tenggat', 'panduan' => 'Panduan', 'profil' => 'Profil', 'notifikasi' => 'Notifikasi', default => 'ABprove',
         };
     }
@@ -115,7 +115,7 @@ class AbproveDesign
             'notifikasi' => 'notifications','nilai' => 'score','pengajuan' => 'submissions','riwayat' => 'history','persetujuan' => 'approvals','nilai-kepala' => 'heads',
             'dashboard' => 'dashboard','kpi' => $this->role === 'hc' ? 'kpi-templates' : 'kpis','rekap' => 'recap','karyawan' => 'organization/employees',
             'struktur' => 'organization','jabatan' => 'organization/positions','pengaturan' => 'settings',
-            'aktivitas' => 'audit','perpanjangan' => 'extensions','impor' => 'import','panduan' => 'help','profil' => 'profile','tim' => $this->role === 'ku' ? 'members' : 'team',default => $view,
+            'aktivitas' => 'audit','perpanjangan' => 'extensions','panduan' => 'help','profil' => 'profile','tim' => $this->role === 'ku' ? 'members' : 'team',default => $view,
         };
 
         return url($prefix.'/'.$path).'?month='.$this->month;
@@ -159,7 +159,7 @@ class AbproveDesign
             return in_array($this->page, ['struktur', 'jabatan', 'karyawan']);
         }
         if ($this->role === 'hc' && $id === 'kpi') {
-            return in_array($this->page, ['kpi', 'pengaturan', 'impor']);
+            return in_array($this->page, ['kpi', 'pengaturan']);
         }
 
         return $this->page === $id;
@@ -195,8 +195,8 @@ class AbproveDesign
             'nilai', 'nilai-kepala' => 'assessments.editor',
             'pengajuan', 'persetujuan', 'rekap' => 'assessments.list',
             'jabatan', 'struktur', 'karyawan' => 'organization.index',
-            'kpi', 'impor' => 'kpi.templates',
-            'dashboard' => request()->query('detail') === 'laporan' || request()->is('*/analytics') ? 'reports.index' : 'dashboard.index',
+            'kpi' => 'kpi.templates',
+            'dashboard' => request()->query('detail') === 'laporan' ? 'reports.index' : 'dashboard.index',
             'riwayat' => 'reports.index',
             'tim' => 'team.index',
             'aktivitas' => 'organization.activity',

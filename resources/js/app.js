@@ -59,7 +59,7 @@ async function start() {
             $('[data-org-body],[data-flow-activities]')
                 ? import('./abprove/flow-org')
                 : null,
-            $('[data-kpi-editor],[data-kpi-import]')
+            $('[data-flow-kpi]')
                 ? import('./abprove/flow-kpi')
                 : null,
             $('[data-insights-root]') ? import('./abprove/insights') : null,

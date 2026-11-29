@@ -312,7 +312,7 @@ export function initStructure(c, s) {
         const controller = (detailController = new AbortController());
         host.append(node('p', 'Memuat riwayat…', 'text-sm text-muted'));
         try {
-            const { data } = await s.api.request(`/organization/${RESOURCES[type]}/${r.dbId || r.id}`, 'GET', null, { signal: controller.signal });
+            const { data } = await s.api.request(`/data/organization/${RESOURCES[type]}/${r.dbId || r.id}`, 'GET', null, { signal: controller.signal });
             // A newer detail (or closing the dialog) aborted this one; its late response must not overwrite the host.
             if (controller.signal.aborted) return;
             const now = currentMonth();
@@ -320,22 +320,22 @@ export function initStructure(c, s) {
                 ...(type === 'staff'
                     ? [
                           historyList('Riwayat penempatan', data.history, (p) => [
-                              `${p.unit_name} · ${p.division_name}${p.from > now ? ' (terjadwal)' : ''}`,
+                              `${p.unitName} · ${p.divisionName}${p.from > now ? ' (terjadwal)' : ''}`,
                               period(p.from, p.until),
                               p.reason && `Alasan: ${p.reason}`,
-                              `Dicatat ${p.created_by_name || 'sistem'} · ${when(p.created_at)} WIB`,
+                              `Dicatat ${p.createdByName || 'sistem'} · ${when(p.createdAt)} WIB`,
                           ]),
                       ]
                     : [
                           historyList(`Riwayat kepala ${KINDS[type].noun} ini`, data.history.area, (h) => [
-                              h.user_name || '-',
-                              `${when(h.assigned_at)} – ${h.revoked_at ? when(h.revoked_at) : 'sekarang'} WIB`,
+                              h.userName || '-',
+                              `${when(h.assignedAt)} – ${h.revokedAt ? when(h.revokedAt) : 'sekarang'} WIB`,
                               h.note && `Catatan: ${h.note}`,
-                              h.assigned_by_name && `Ditetapkan oleh ${h.assigned_by_name}`,
+                              h.assignedByName && `Ditetapkan oleh ${h.assignedByName}`,
                           ]),
                           historyList('Riwayat penugasan kepala saat ini', data.history.head, (h) => [
-                              `${h.role_key === 'kepala_unit' ? 'Kepala Unit' : 'Kepala Divisi'} ${h.area_name || '-'}`,
-                              `${when(h.assigned_at)} – ${h.revoked_at ? when(h.revoked_at) : 'sekarang'} WIB`,
+                              `${h.roleKey === 'kepala_unit' ? 'Kepala Unit' : 'Kepala Divisi'} ${h.areaName || '-'}`,
+                              `${when(h.assignedAt)} – ${h.revokedAt ? when(h.revokedAt) : 'sekarang'} WIB`,
                               h.note && `Catatan: ${h.note}`,
                           ]),
                       ]),

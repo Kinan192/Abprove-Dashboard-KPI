@@ -13,7 +13,7 @@ Route::get('/accounts', [FrontendController::class, 'show']);
 Route::get('/logs', [FrontendController::class, 'show']);
 Route::get('/reminders', [FrontendController::class, 'show']);
 Route::get('/help', [FrontendController::class, 'show']);
-Route::get('/profile', [ProfileController::class, 'show'])->middleware('frontend');
+Route::get('/profile', [FrontendController::class, 'show']);
 Route::get('/profile/photo', [ProfileController::class, 'photo']);
 Route::post('/profile', [ProfileController::class, 'update']);
 

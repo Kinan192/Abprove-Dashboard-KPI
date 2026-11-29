@@ -10,11 +10,6 @@ use Illuminate\Support\Facades\Storage;
 
 class ProfileController extends Controller
 {
-    public function show(Request $r): JsonResponse
-    {
-        return response()->json(['data' => $r->user()]);
-    }
-
     public function photo(Request $r)
     {
         $path = $r->user()->photo_path;

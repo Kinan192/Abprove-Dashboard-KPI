@@ -16,7 +16,7 @@ import {
 /**
  * Individual and bulk staff transfers: pick staff by division/unit/position/search, choose the target
  * unit, month and reason, review the per-staff impact from POST /employees/transfer-preview, then
- * POST /employees/transfers moves everyone in one transaction.
+ * POST /employees/transfer moves everyone in one transaction.
  */
 export function initStaffTransfer(s) {
     const dialog = $('#staff-transfer-dialog'),
@@ -95,10 +95,10 @@ export function initStaffTransfer(s) {
         if (target)
             root.append(
                 pairs([
-                    ['Unit tujuan', `${target.unit_name} · ${target.division_name}`],
-                    ['Penilai (Kepala Unit)', target.head_name || 'Belum ada'],
-                    ['Reviewer (Kepala Divisi)', target.division_head_name || 'Belum ada'],
-                    ['Bulan efektif', monthLabel(preview.effective_from)],
+                    ['Unit tujuan', `${target.unitName} · ${target.divisionName}`],
+                    ['Penilai (Kepala Unit)', target.headName || 'Belum ada'],
+                    ['Reviewer (Kepala Divisi)', target.divisionHeadName || 'Belum ada'],
+                    ['Bulan efektif', monthLabel(preview.effectiveFrom)],
                 ]),
             );
         root.append(
@@ -117,7 +117,7 @@ export function initStaffTransfer(s) {
             drop.type = 'button';
             drop.onclick = () => {
                 for (const staff of preview.staff)
-                    if (staff.blockers.length) selected.delete(byDbId(staff.employee_id)?.id);
+                    if (staff.blockers.length) selected.delete(byDbId(staff.employeeId)?.id);
                 renderPicker();
                 if (!selected.size) {
                     wizard.show(1);
@@ -148,7 +148,7 @@ export function initStaffTransfer(s) {
             const tr = node('tr'),
                 who = node('td'),
                 state = node('td');
-            who.append(node('strong', staff.name, 'block'), node('small', [staff.nip, staff.position_name].filter(Boolean).join(' · '), 'text-xs text-muted'));
+            who.append(node('strong', staff.name, 'block'), node('small', [staff.nip, staff.positionName].filter(Boolean).join(' · '), 'text-xs text-muted'));
             if (staff.blockers.length) {
                 const issues = node('ul', null, 'org-issues');
                 issues.append(...staff.blockers.map((b) => node('li', b.message)));
@@ -160,9 +160,9 @@ export function initStaffTransfer(s) {
             }
             tr.append(
                 who,
-                node('td', staff.current ? `${staff.current.unit_name} · ${staff.current.division_name} (${period(staff.current.from, staff.current.until)})` : 'Tanpa penempatan'),
-                node('td', staff.scheduled.map((p) => `${p.unit_name} mulai ${monthLabel(p.from)}`).join('; ') || '-'),
-                node('td', String(staff.pending_assessments), 'numeric'),
+                node('td', staff.current ? `${staff.current.unitName} · ${staff.current.divisionName} (${period(staff.current.from, staff.current.until)})` : 'Tanpa penempatan'),
+                node('td', staff.scheduled.map((p) => `${p.unitName} mulai ${monthLabel(p.from)}`).join('; ') || '-'),
+                node('td', String(staff.pendingAssessments), 'numeric'),
                 state,
             );
             columns.forEach((label, i) => (tr.cells[i].dataset.label = label));
@@ -221,7 +221,7 @@ export function initStaffTransfer(s) {
                         { signal: controller.signal },
                     )
                 ).data;
-                field(form, 'from').min = preview.min_effective_month;
+                field(form, 'from').min = preview.minEffectiveMonth;
             },
         },
         3: { enter: renderPreview },
@@ -231,8 +231,8 @@ export function initStaffTransfer(s) {
                     summary = $('[data-transfer-summary]', form),
                     body = node('div');
                 body.append(
-                    node('strong', `${preview.staff.length} staf ke Unit ${target.unit_name} (${target.division_name}) mulai ${monthLabel(preview.effective_from)}.`, 'block'),
-                    node('span', `Penilai baru: ${target.head_name || 'belum ada'}. Peninjau: ${target.division_head_name || 'belum ada'}. Penilaian Final dan histori sebelum bulan efektif tetap pada unit asal. Alasan: ${field(form, 'reason').value.trim()}`),
+                    node('strong', `${preview.staff.length} staf ke Unit ${target.unitName} (${target.divisionName}) mulai ${monthLabel(preview.effectiveFrom)}.`, 'block'),
+                    node('span', `Penilai baru: ${target.headName || 'belum ada'}. Peninjau: ${target.divisionHeadName || 'belum ada'}. Penilaian Final dan histori sebelum bulan efektif tetap pada unit asal. Alasan: ${field(form, 'reason').value.trim()}`),
                 );
                 summary.replaceChildren(body);
             },
@@ -244,20 +244,20 @@ export function initStaffTransfer(s) {
         if (!field(form, 'confirmed').checked)
             return error(form, 'Centang konfirmasi setelah meninjau dampak mutasi.');
         const items = preview.staff.map((row) => ({
-            employee_id: row.employee_id,
-            expected_placement_id: row.current?.placement_id ?? null,
+            employee_id: row.employeeId,
+            expected_placement_id: row.current?.placementId ?? null,
         }));
         await s.api.perform(form, async () => {
-            const result = await s.api.request('/employees/transfers', 'POST', {
+            const result = await s.api.request('/employees/transfer', 'POST', {
                 items,
-                unit_id: preview.target.unit_id,
+                unit_id: preview.target.unitId,
                 effective_from: `${field(form, 'from').value}-01`,
                 confirmed: true,
                 reason: field(form, 'reason').value.trim(),
             });
             close('staff-transfer-dialog');
             await s.refresh();
-            toast(`${result.data.moved} staf dijadwalkan pindah ke Unit ${preview.target.unit_name} mulai ${monthLabel(preview.effective_from)}.`);
+            toast(`${result.data.moved} staf dijadwalkan pindah ke Unit ${preview.target.unitName} mulai ${monthLabel(preview.effectiveFrom)}.`);
         });
     });
 

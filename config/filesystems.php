@@ -33,7 +33,8 @@ return [
         'local' => [
             'driver' => 'local',
             'root' => storage_path('app/private'),
-            'serve' => true,
+            // Private files (profile photos) are served by ProfileController; no public /storage/{path} route.
+            'serve' => false,
             'throw' => false,
             'report' => false,
         ],

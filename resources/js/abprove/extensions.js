@@ -45,7 +45,7 @@ function workText(role, work = {}) {
     if (role === 'kepala_unit')
         return `${fmt.format(work.not_started || 0)} belum diisi · ${fmt.format(work.returned || 0)} dikembalikan`;
     if (role === 'kepala_divisi')
-        return `${fmt.format(work.submitted || 0)} menunggu persetujuan · ${fmt.format(work.heads_not_started || 0)} KU belum dinilai`;
+        return `${fmt.format(work.submitted || 0)} menunggu persetujuan · ${fmt.format(work.headsNotStarted || 0)} KU belum dinilai`;
     return 'Seluruh area';
 }
 function cell(...children) {
@@ -373,7 +373,7 @@ export function initExtensions(c, s) {
             );
             closeDialog.close();
             toast(
-                `Periode ditutup · ${fmt.format(result.data?.auto_finalized || 0)} penilaian difinalkan otomatis.`,
+                `Periode ditutup · ${fmt.format(result.data?.autoFinalized || 0)} penilaian difinalkan otomatis.`,
             );
             setTimeout(() => location.reload(), 900);
         } catch (e) {

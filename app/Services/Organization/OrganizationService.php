@@ -5,7 +5,6 @@ namespace App\Services\Organization;
 use App\Exceptions\BusinessRule;
 use App\Services\Audit\AuditWriter;
 use App\Services\IdentityAccess\AccessContext;
-use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -117,24 +116,6 @@ class OrganizationService
         $this->audit->record($ctx, $resource, $id, $resource.($old ? '.updated' : '.created'), $old, Arr::except($after, ['history']) + $batch);
 
         return $after;
-    }
-
-    /**
-     * Page of one master list: name search (employees: full name) and, for units, a division filter.
-     *
-     * @param  array{search?: string, division_id?: int}  $filters
-     */
-    public function search(string $resource, array $filters): LengthAwarePaginator
-    {
-        $query = DB::table($resource);
-        if (isset($filters['search'])) {
-            $query->where($resource === 'employees' ? 'full_name' : 'name', 'like', '%'.$filters['search'].'%');
-        }
-        if ($resource === 'units' && isset($filters['division_id'])) {
-            $query->where('division_id', $filters['division_id']);
-        }
-
-        return $query->orderBy('id')->paginate(25);
     }
 
     /** Row with its current assignment or placements and the full mutation history for detail dialogs. */

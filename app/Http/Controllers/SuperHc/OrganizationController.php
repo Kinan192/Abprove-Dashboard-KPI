@@ -6,24 +6,14 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Organization\OrganizationRequest;
 use App\Services\IdentityAccess\MutationRunner;
 use App\Services\Organization\OrganizationService;
-use Illuminate\Http\Request;
 
 class OrganizationController extends Controller
 {
     public function __construct(private OrganizationService $service, private MutationRunner $mutations) {}
 
-    public function index(Request $r, string $resource)
+    /** One row with its history for the structure detail panel (GET /hc/data/organization/{resource}/{id}). */
+    public function show(string $resource, int $id)
     {
-        abort_unless(in_array($resource, OrganizationService::RESOURCES), 404);
-        $data = $r->validate(['search' => ['sometimes', 'string', 'max:160'], 'division_id' => ['sometimes', 'integer', 'min:1']]);
-
-        return response()->json($this->service->search($resource, $data));
-    }
-
-    public function show(Request $r, string $resource, int $id)
-    {
-        abort_unless(in_array($resource, OrganizationService::RESOURCES), 404);
-
         return response()->json(['data' => $this->service->safeRow($resource, $id)]);
     }
 

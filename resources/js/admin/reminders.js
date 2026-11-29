@@ -30,17 +30,17 @@ async function initAutoReminders(api) {
     function fill(settings) {
         field(form, 'enabled').checked = settings.enabled;
         field(form, 'offsets').value = settings.offsets.join(', ');
-        field(form, 'send_time').value = settings.send_time;
+        field(form, 'send_time').value = settings.sendTime;
         targets.forEach((box) => (box.checked = settings.targets.includes(box.value)));
         const meta = [settings.enabled ? 'Aktif' : 'Nonaktif'];
-        if (settings.last_sent_at) meta.push(`terakhir kirim ${wib(settings.last_sent_at)}`);
-        if (settings.updated_by) meta.push(`diubah ${settings.updated_by}, ${wib(settings.updated_at)}`);
+        if (settings.lastSentAt) meta.push(`terakhir kirim ${wib(settings.lastSentAt)}`);
+        if (settings.updatedBy) meta.push(`diubah ${settings.updatedBy}, ${wib(settings.updatedAt)}`);
         $('[data-auto-meta]', form).textContent = meta.join(' · ');
         $('[data-auto-upcoming]', form).hidden = !settings.enabled;
         $('[data-auto-list]', form).replaceChildren(
             ...(settings.upcoming.length
                 ? settings.upcoming.map((row) =>
-                      node('li', `${wib(row.send_at)} · ${ROLE_LABELS[row.role]} · H-${row.offset} · ${monthLabel(row.month)}`),
+                      node('li', `${wib(row.sendAt)} · ${ROLE_LABELS[row.role]} · H-${row.offset} · ${monthLabel(row.month)}`),
                   )
                 : [node('li', 'Belum ada jadwal pada periode dibuka.')]),
         );
@@ -119,21 +119,21 @@ export async function initReminders(config) {
                 const tr = node('tr', null, recipient.deliverable ? '' : 'admin-row-muted');
                 const pick = node('td');
                 const box = node('input');
-                Object.assign(box, { type: 'checkbox', value: recipient.user_id, checked: recipient.deliverable, disabled: !recipient.deliverable });
+                Object.assign(box, { type: 'checkbox', value: recipient.userId, checked: recipient.deliverable, disabled: !recipient.deliverable });
                 box.className = 'size-4 accent-primary';
                 box.dataset.recipient = '';
                 box.setAttribute('aria-label', `Pilih ${recipient.name}`);
                 pick.append(box);
                 const email = node('td');
                 email.append(node('span', recipient.email || 'Tanpa email', recipient.email ? 'block' : 'block text-muted'));
-                if (recipient.opted_out) email.append(node('span', 'Email pengingat dimatikan di profil', 'text-xs text-warning'));
+                if (recipient.optedOut) email.append(node('span', 'Email pengingat dimatikan di profil', 'text-xs text-warning'));
                 tr.append(
                     pick,
                     node('td', recipient.name, 'font-semibold'),
                     node('td', ROLE_LABELS[recipient.role]),
                     node('td', recipient.area || '-'),
                     node('td', workload(recipient), 'text-[12.5px]'),
-                    node('td', recipient.due_at || '-', 'num'),
+                    node('td', recipient.dueAt || '-', 'num'),
                     email,
                 );
                 return tr;

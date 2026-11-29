@@ -137,7 +137,7 @@ function periodWorkbook(d, XL, actorName) {
         // In a closed period anything not Final reads "Tidak dinilai".
         closedMonths = new Set(
             d.summary.months
-                .filter((m) => m.cycle_status === 'closed')
+                .filter((m) => m.cycleStatus === 'closed')
                 .map((m) => m.month),
         ),
         rowStatus = (status, month) =>
@@ -185,7 +185,7 @@ function periodWorkbook(d, XL, actorName) {
             ],
             [
                 { v: 'Dibuat', s: ST.lbl },
-                `${d.generated_at} WIB${actorName ? ` · ${actorName}` : ''}`,
+                `${d.generatedAt} WIB${actorName ? ` · ${actorName}` : ''}`,
             ],
             [],
             head([
@@ -197,7 +197,7 @@ function periodWorkbook(d, XL, actorName) {
             ]),
             ...s.months.map((m) => [
                 text(monthName(m.month)),
-                text(CYCLE_STATUS[m.cycle_status] || 'Belum dibuat', ST.txtC),
+                text(CYCLE_STATUS[m.cycleStatus] || 'Belum dibuat', ST.txtC),
                 ...monthTotals(m, { count: ST.num, average: ST.dec }),
             ]),
             [
@@ -238,7 +238,7 @@ function periodWorkbook(d, XL, actorName) {
         [
             'Kelompok KPI',
             28,
-            (r) => (r.template ? `${r.template} · versi ${r.template_version}` : ''),
+            (r) => (r.template ? `${r.template} · versi ${r.templateVersion}` : ''),
         ],
         ['Status', 14, (r) => statusName(rowStatus(r.status, r.month))],
         [
@@ -248,12 +248,12 @@ function periodWorkbook(d, XL, actorName) {
         ],
         ['Nilai total', 12, (r) => r.total, true],
         ['Kategori', 16, (r) => r.category],
-        ['Diajukan (WIB)', 18, (r) => r.submitted_at],
-        ['Final (WIB)', 18, (r) => r.finalized_at],
-        ['Diputuskan oleh', 24, (r) => r.finalized_by],
+        ['Diajukan (WIB)', 18, (r) => r.submittedAt],
+        ['Final (WIB)', 18, (r) => r.finalizedAt],
+        ['Diputuskan oleh', 24, (r) => r.finalizedBy],
         ['Temuan positif', 36, (r) => r.positive],
         ['Temuan negatif', 36, (r) => r.negative],
-        ['Alasan pengembalian', 36, (r) => r.return_reason],
+        ['Alasan pengembalian', 36, (r) => r.returnReason],
     ];
     const recapValues = d.rows.map((r) => recapColumns.map(([, , get]) => get(r)));
     const sheets = [
@@ -344,7 +344,7 @@ function periodWorkbook(d, XL, actorName) {
 
     if (d.definitions.length) {
         const order = new Map();
-        d.rows.forEach((r, i) => r.assessment_id && order.set(r.assessment_id, i));
+        d.rows.forEach((r, i) => r.assessmentId && order.set(r.assessmentId, i));
         const items = d.items
             .filter((item) => order.has(item[0]))
             .sort((x, y) => order.get(x[0]) - order.get(y[0]) || x[1] - y[1]);
@@ -531,7 +531,7 @@ export function initFlowReports(c, s, a, link) {
                   : c.role === 'kd'
                     ? 'persetujuan'
                     : 'rekap',
-            { person: n.person_id },
+            { person: n.personId },
         );
         const state =
             {
@@ -565,7 +565,7 @@ export function initFlowReports(c, s, a, link) {
         root.setAttribute('aria-busy', 'true');
         try {
             const result = await s.api.request(
-                '/notifications?' +
+                '/data/notifications?' +
                     new URLSearchParams({
                         cycle_id: cycle.dbId,
                         page: notificationState.page,
@@ -584,9 +584,9 @@ export function initFlowReports(c, s, a, link) {
                 records: result.data,
                 renderRow: notificationRow,
                 server: {
-                    total: result.total,
-                    page: result.current_page,
-                    perPage: result.per_page,
+                    total: result.meta.total,
+                    page: result.meta.currentPage,
+                    perPage: result.meta.perPage,
                     onChange(page, perPage) {
                         notificationState.page = page;
                         notificationState.perPage = perPage;

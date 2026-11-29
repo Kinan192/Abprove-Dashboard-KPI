@@ -4,7 +4,6 @@ namespace App\Services\KpiMaster;
 
 use App\Exceptions\BusinessRule;
 use App\Models\AssessmentCycle;
-use App\Models\KpiItem;
 use App\Models\KpiTemplate;
 use App\Queries\ScopedRecords;
 use App\Services\Assessment\AssessmentService;
@@ -17,101 +16,10 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 
+/** Period save and close for the KPI & Periode workspace (IntegratedKpiWorkspace) and the period close endpoint. */
 class KpiMasterService
 {
     public function __construct(private AuditWriter $audit, private ScopedRecords $records) {}
-
-    public function template(AccessContext $ctx, ?int $id, array $data): array
-    {
-        abort_unless($ctx->role === 'super_hc' && $id === null, 403);
-        $level = $data['scope_level'];
-        $areaId = $data[$level === 'unit' ? 'unit_id' : 'division_id'];
-        $area = DB::table($level === 'unit' ? 'units' : 'divisions')->where('id', $areaId)->lockForUpdate()->firstOrFail();
-        if (! $area->is_active) {
-            throw new BusinessRule('MASTER_INACTIVE', 'Area tidak aktif.', 422);
-        }
-        $sum = '0';
-        foreach ($data['items'] as $item) {
-            $sum = bcadd($sum, (string) $item['weight_percent'], 4);
-        }
-        if (bccomp($sum, '100', 4) !== 0) {
-            throw new BusinessRule('INVALID_WEIGHT', 'Total bobot harus tepat 100%.', 422);
-        }
-        $scope = DB::table('kpi_scopes')->where('scope_level', $level)->where('scope_key', $areaId)->lockForUpdate()->first();
-        if (! $scope) {
-            $sid = DB::table('kpi_scopes')->insertGetId(['scope_level' => $level, $level === 'unit' ? 'unit_id' : 'division_id' => $areaId, 'created_by' => $ctx->userId]);
-            $scope = DB::table('kpi_scopes')->where('id', $sid)->lockForUpdate()->first();
-        }
-        $from = $data['effective_from'];
-        $last = KpiTemplate::where('scope_id', $scope->id)->whereNull('workspace_hash')->orderByDesc('effective_from')->lockForUpdate()->first();
-        if ($last && $last->effective_from >= $from) {
-            throw new BusinessRule('TEMPLATE_OVERLAP', 'Pilih bulan sesudah versi terakhir.');
-        }
-        $used = DB::table('assessments as a')->join('assessment_cycles as c', 'c.id', '=', 'a.cycle_id')->where('a.assessment_kind', $level === 'unit' ? 'member' : 'unit_head')->where($level === 'unit' ? 'a.unit_id' : 'a.division_id', $areaId)->where('c.assessment_month', '>=', $from)->exists();
-        if ($used) {
-            throw new BusinessRule('TEMPLATE_RANGE_IN_USE', 'Rentang ini sudah memiliki penilaian. Pilih bulan berikutnya.');
-        }
-        if (DB::table('assessment_cycles')->where('assessment_month', $from)->where('status', 'closed')->exists()) {
-            throw new BusinessRule('CYCLE_CLOSED', 'Tidak menerapkan versi baru pada periode yang ditutup.');
-        }
-        if ($last) {
-            $last->effective_until = CarbonImmutable::parse($from)->subMonth()->format('Y-m-d');
-            $last->save();
-        }
-        $t = KpiTemplate::create(['scope_id' => $scope->id, 'scope_level' => $level, 'scope_key' => $areaId, 'name' => $data['name'], 'version' => $scope->next_version, 'effective_from' => $from, 'expected_item_count' => count($data['items']), 'created_by' => $ctx->userId]);
-        foreach (array_values($data['items']) as $i => $item) {
-            KpiItem::create($item + ['template_id' => $t->id, 'sort_order' => $i + 1]);
-        }
-        $t->sealed_at = now();
-        $t->save();
-        DB::table('kpi_scopes')->where('id', $scope->id)->increment('next_version');
-        $result = $t->fresh()->load('items')->toArray();
-        $this->audit->record($ctx, 'kpi_template', $t->id, 'template.applied', null, $result);
-
-        return $result;
-    }
-
-    public function destroy(AccessContext $ctx, int $id): array
-    {
-        abort_unless($ctx->role === 'super_hc', 403);
-        $first = KpiTemplate::findOrFail($id);
-        if ($first->workspace_hash !== null) {
-            throw new BusinessRule('WORKSPACE_TEMPLATE', 'Kelola KPI ini melalui Master KPI / Goals.', 422);
-        }
-        DB::table($first->scope_level === 'unit' ? 'units' : 'divisions')->where('id', $first->scope_key)->lockForUpdate()->firstOrFail();
-        $t = KpiTemplate::whereKey($id)->lockForUpdate()->firstOrFail();
-        $before = $t->load('items')->toArray();
-        if (DB::table('assessments')->where('kpi_template_id', $id)->exists()) {
-            throw new BusinessRule('TEMPLATE_IN_USE', 'Versi sudah dipakai penilaian.');
-        }
-        $t->items()->delete();
-        $t->delete();
-        $versions = KpiTemplate::where('scope_id', $t->scope_id)->whereNull('workspace_hash')->orderBy('effective_from')->lockForUpdate()->get();
-        foreach ($versions as $i => $v) {
-            $v->effective_until = isset($versions[$i + 1]) ? CarbonImmutable::parse($versions[$i + 1]->effective_from)->subMonth()->format('Y-m-d') : null;
-            $v->save();
-        }
-        $result = ['id' => $id, 'deleted' => true];
-        $this->audit->record($ctx, 'kpi_template', $id, 'template.deleted', $before, $result);
-
-        return $result;
-    }
-
-    public function destroyCycle(AccessContext $ctx, int $id): array
-    {
-        $cycle = AssessmentCycle::whereKey($id)->lockForUpdate()->firstOrFail();
-        if ($cycle->status === 'open' || DB::table('assessments')->where('cycle_id', $id)->exists()) {
-            throw new BusinessRule('CYCLE_IN_USE', 'Periode terbuka/terpakai tidak dapat dihapus.');
-        }
-        $before = $this->cycleDetail($id);
-        DB::table('notification_reads')->where('cycle_id', $id)->delete();
-        DB::table('cycle_categories')->where('cycle_id', $id)->delete();
-        $cycle->delete();
-        $result = ['id' => $id, 'deleted' => true];
-        $this->audit->record($ctx, 'assessment_cycle', $id, 'cycle.deleted', $before, $result);
-
-        return $result;
-    }
 
     private function readyForCycle(AccessContext $ctx, string $month): void
     {

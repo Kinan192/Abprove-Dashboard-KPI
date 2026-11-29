@@ -39,9 +39,9 @@ export function remoteTable({ api, root, endpoint, key, columns, renderRow, empt
                 records: result.data,
                 renderRow,
                 server: {
-                    total: result.total,
-                    page: result.current_page,
-                    perPage: result.per_page,
+                    total: result.meta.total,
+                    page: result.meta.currentPage,
+                    perPage: result.meta.perPage,
                     onChange(page, perPage) {
                         state.page = page;
                         state.perPage = perPage;

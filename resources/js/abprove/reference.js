@@ -57,7 +57,7 @@ function person(p, subtitle) {
     el.append(node('span', initials(p.name), 'avatar'));
     copy.append(
         node('strong', p.name),
-        node('small', subtitle ?? p.job ?? p.unitName ?? p.unit_name ?? ''),
+        node('small', subtitle ?? p.job ?? p.unitName ?? ''),
     );
     el.append(copy);
     return el;
@@ -220,7 +220,7 @@ function feed(root, rows, key, view) {
             review(r, key),
             node(
                 'span',
-                ` ${labelCycle(key).split(' ')[0]}, ${r.unit_name}`,
+                ` ${labelCycle(key).split(' ')[0]}, ${r.unitName}`,
                 'text-xs text-muted',
             ),
         );
@@ -377,7 +377,7 @@ function report(c, s, d, link, filters, panel) {
     if (panel === 'units' && $('[data-unit-status]'))
         progress(
             $('[data-unit-status]'),
-            d.unit_status,
+            d.unitStatus,
             s,
             link,
             c.role,

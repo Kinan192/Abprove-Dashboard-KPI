@@ -2,7 +2,13 @@
 
 use App\Exceptions\BusinessRule;
 use App\Http\Middleware\ActiveContext;
+use App\Http\Middleware\AppendWorkspaceUpdate;
+use App\Http\Middleware\BetterAuthCookies;
+use App\Http\Middleware\CamelCaseJson;
+use App\Http\Middleware\CompressFrontendResponse;
 use App\Http\Middleware\RenderFrontend;
+use App\Http\Middleware\RequireDomainV2;
+use App\Http\Middleware\SecurityHeaders;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -19,11 +25,13 @@ return Application::configure(basePath: dirname(__DIR__))
         // Worksheet names of the KPI pattern import must stay exact (e.g. "MPP " with a trailing space).
         $middleware->trimStrings(except: ['sheets.*', 'edits.*.sheet']);
         $middleware->web(append: [
-            \App\Http\Middleware\BetterAuthCookies::class,
-            \App\Http\Middleware\CompressFrontendResponse::class,
-            \App\Http\Middleware\AppendWorkspaceUpdate::class,
+            SecurityHeaders::class,
+            BetterAuthCookies::class,
+            CompressFrontendResponse::class,
+            CamelCaseJson::class,
+            AppendWorkspaceUpdate::class,
         ]);
-        $middleware->alias(['context' => ActiveContext::class, 'frontend' => RenderFrontend::class, 'schema.v2' => \App\Http\Middleware\RequireDomainV2::class]);
+        $middleware->alias(['context' => ActiveContext::class, 'frontend' => RenderFrontend::class, 'schema.v2' => RequireDomainV2::class]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(fn (Request $r) => $r->expectsJson());

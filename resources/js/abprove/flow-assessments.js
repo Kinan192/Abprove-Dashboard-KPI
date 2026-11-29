@@ -1034,9 +1034,9 @@ export function initFlowAssessments(c, s, link) {
     async function timeline(hist, assessment, p, key) {
         const cycleId = s.cycle(key)?.dbId;
         const path = assessment.id
-            ? `/assessments/${assessment.id}/timeline`
+            ? `/data/assessments/${assessment.id}/timeline`
             : cycleId && p.dbId
-              ? `/assessment-history?${new URLSearchParams({
+              ? `/data/assessment-history?${new URLSearchParams({
                     cycle_id: cycleId,
                     [p.type === 'member' ? 'employee_id' : 'subject_user_id']:
                         p.dbId,
@@ -1206,7 +1206,7 @@ export function initFlowAssessments(c, s, link) {
         if (!answer) return;
         return s.api.perform(null, async () => {
             if (!returned && rows.length > 1)
-                await s.api.request('/approvals/bulk', 'POST', {
+                await s.api.request('/assessments/bulk-approve', 'POST', {
                     assessments: rows.map((p) => ({
                         id: s.assessment(p.id).id,
                         lock_version: s.assessment(p.id).lockVersion,

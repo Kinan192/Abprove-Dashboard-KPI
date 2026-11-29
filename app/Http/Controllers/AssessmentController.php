@@ -3,42 +3,15 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\Assessment\AssessmentRequest;
-use App\Queries\AssessmentSearch;
 use App\Queries\ScopedRecords;
 use App\Services\Assessment\AssessmentHistory;
 use App\Services\Assessment\AssessmentService;
 use App\Services\IdentityAccess\MutationRunner;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 
 class AssessmentController extends Controller
 {
     public function __construct(private AssessmentService $service, private MutationRunner $mutations, private ScopedRecords $records, private AssessmentHistory $history) {}
-
-    public function index(Request $r, AssessmentSearch $search)
-    {
-        $f = $r->validate([
-            'cycle_id' => ['sometimes', 'integer', 'min:1'], 'status' => ['sometimes', 'in:submitted,returned,final'], 'kind' => ['sometimes', 'in:member,unit_head'],
-            'search' => ['sometimes', 'string', 'max:160'], 'unit_id' => ['sometimes', 'integer', 'min:1'], 'division_id' => ['sometimes', 'integer', 'min:1'],
-        ]);
-
-        return response()->json($search->filtered($r->attributes->get('access_context'), $f)->orderBy('id')->paginate(25));
-    }
-
-    public function show(Request $r, int $assessment)
-    {
-        $a = $this->records->assessments($r->attributes->get('access_context'))->whereKey($assessment)->with('items')->firstOrFail();
-        Gate::authorize('view', $a);
-
-        return response()->json(['data' => $a]);
-    }
-
-    public function form(Request $r)
-    {
-        $data = $r->validate(['cycle_id' => ['required', 'integer', 'min:1'], 'employee_id' => [$r->is('unit/*') ? 'required' : 'prohibited', 'integer', 'min:1'], 'subject_user_id' => [$r->is('division/*') ? 'required' : 'prohibited', 'integer', 'min:1']]);
-
-        return response()->json(['data' => $this->service->form($r->attributes->get('access_context'), $data)]);
-    }
 
     /** History of a visible assessment's subject-period, including submissions withdrawn before it. */
     public function timeline(Request $r, int $assessment)

@@ -193,7 +193,7 @@ class DeadlineExtensionService
             $due = $this->deadlines->submission($cycle, $unit['id']);
             if ($open && $due->isPast() && ! $covered->contains(fn ($r) => $r->role_key === 'kepala_unit' && (int) $r->unit_id === $unit['id'])) {
                 $stuck[] = ['role' => 'kepala_unit', 'unitId' => $unit['id'], 'divisionId' => $unit['division_id'], 'area' => $unit['name'], 'parent' => $unit['division'],
-                    'head' => $this->heads('kepala_unit', $unit['id'])->first()?->name, 'due' => $this->iso($due),
+                    'head' => null, 'due' => $this->iso($due),
                     'work' => ['not_started' => $unit['not_started'], 'returned' => $unit['returned']]];
             }
         }
@@ -202,13 +202,14 @@ class DeadlineExtensionService
             $due = $this->deadlines->approval($cycle, $division['id']);
             if ($open && $due->isPast() && ! $covered->contains(fn ($r) => $r->role_key === 'kepala_divisi' && (int) $r->division_id === $division['id'])) {
                 $stuck[] = ['role' => 'kepala_divisi', 'unitId' => null, 'divisionId' => $division['id'], 'area' => $division['name'], 'parent' => 'Divisi',
-                    'head' => $this->heads('kepala_divisi', $division['id'])->first()?->name, 'due' => $this->iso($due),
+                    'head' => null, 'due' => $this->iso($due),
                     'work' => ['submitted' => $division['submitted'], 'heads_not_started' => $division['heads_not_started']]];
             }
         }
         if ($cycle->status !== 'open') {
             $stuck = []; // A closed period holds nothing anymore: unfinished work is "Tidak dinilai".
         }
+        $stuck = $this->withHeadNames($stuck);
         $last = $this->deadlines->lastExtension($cycleId);
 
         return [
@@ -224,14 +225,17 @@ class DeadlineExtensionService
             ],
             'requests' => $requests,
             'stuck' => $stuck,
-            'close' => $this->closePreview($ctx, $cycle),
+            'close' => $this->closePreview($ctx, $cycle, $work['counts']),
         ];
     }
 
-    /** What closing the period would do: Final kept, submissions auto-finalised, the rest "Tidak dinilai". */
-    public function closePreview(AccessContext $ctx, object $cycle): array
+    /**
+     * What closing the period would do: Final kept, submissions auto-finalised, the rest "Tidak dinilai".
+     * `$metrics` are the status counts of the whole organisation when the caller already has them (work()).
+     */
+    public function closePreview(AccessContext $ctx, object $cycle, ?array $metrics = null): array
     {
-        $metrics = $this->summary->build($ctx, substr($cycle->assessment_month, 0, 7))['metrics'] ?? [];
+        $metrics ??= $this->summary->build($ctx, substr($cycle->assessment_month, 0, 7))['metrics'] ?? [];
 
         return ['final' => (int) ($metrics['final'] ?? 0), 'autoFinal' => (int) ($metrics['submitted'] ?? 0),
             'returned' => (int) ($metrics['returned'] ?? 0), 'notStarted' => (int) ($metrics['not_started'] ?? 0),
@@ -362,7 +366,7 @@ class DeadlineExtensionService
         $groups = $this->summary->statusGroups($ctx, $cycle, ['member', 'unit_head']);
         $units = DB::table('units as u')->join('divisions as d', 'd.id', '=', 'u.division_id')->select('u.id', 'u.name', 'u.division_id', 'd.name as division')->get()->keyBy('id');
         $divisions = DB::table('divisions')->select('id', 'name')->get()->keyBy('id');
-        $out = ['units' => [], 'divisions' => [], 'held' => 0];
+        $out = ['units' => [], 'divisions' => [], 'held' => 0, 'counts' => $this->summary->counts($groups)];
         foreach ($groups as $g) {
             $total = (int) $g->total;
             if ($g->kind === 'member' && in_array($g->status, ['not_started', 'returned'], true) && isset($units[$g->unit_id])) {
@@ -438,6 +442,26 @@ class DeadlineExtensionService
     private function superHc(AccessContext $ctx): void
     {
         abort_unless($ctx->role === 'super_hc', 403);
+    }
+
+    /** Fills `head` of each stuck area with the name of its active head, in one query per role. */
+    private function withHeadNames(array $stuck): array
+    {
+        $names = [];
+        foreach (['kepala_unit' => 'unitId', 'kepala_divisi' => 'divisionId'] as $role => $key) {
+            $ids = array_values(array_unique(array_column(array_filter($stuck, fn ($row) => $row['role'] === $role), $key)));
+            $column = $role === 'kepala_unit' ? 's.unit_id' : 's.division_id';
+            $names[$role] = $ids === [] ? [] : DB::table('scope_assignments as s')->join('users as u', 'u.id', '=', 's.user_id')
+                ->where('s.role_key', $role)->whereNull('s.revoked_at')->where('u.is_active', true)->whereIn($column, $ids)
+                ->orderBy('s.id')->get([$column.' as area_id', 'u.name'])->groupBy('area_id')->map(fn ($rows) => $rows->first()->name)->all();
+        }
+
+        foreach ($stuck as &$row) {
+            $row['head'] = $names[$row['role']][$row[$row['role'] === 'kepala_unit' ? 'unitId' : 'divisionId']] ?? null;
+        }
+        unset($row);
+
+        return $stuck;
     }
 
     /** Active heads of an area with email notifications on (Kepala Unit by unit id, Kepala Divisi by division id). */

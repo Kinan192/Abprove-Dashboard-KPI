@@ -2,7 +2,6 @@
 
 use App\Http\Controllers\Auth\AuthenticatedSessionController as Sessions;
 use App\Http\Controllers\FrontendController;
-use App\Http\Controllers\SuperHc\CycleController;
 use App\Support\ProjectIdentity;
 use Illuminate\Support\Facades\Route;
 
@@ -24,12 +23,6 @@ Route::get('/forgot-password', [Sessions::class, 'forgot']);
 Route::get('/login', [Sessions::class, 'create'])->name('login');
 Route::post('/login', [Sessions::class, 'store'])->middleware('throttle:login');
 Route::post('/logout', [Sessions::class, 'destroy']);
-
-Route::middleware('context')->group(function () {
-    Route::get('/me', [Sessions::class, 'show']);
-    Route::get('/cycles', [CycleController::class, 'index'])->middleware('schema.v2');
-    Route::get('/cycles/{cycle}', [CycleController::class, 'show'])->whereNumber('cycle')->middleware('schema.v2');
-});
 
 require __DIR__.'/web/roles.php';
 

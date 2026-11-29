@@ -26,7 +26,7 @@ export function initAccounts(config) {
         emptyText: 'Belum ada akun yang cocok dengan filter.',
         renderRow: renderAccount,
         onLoaded: (result) => {
-            $('[data-account-stats]').textContent = `${result.total} akun`;
+            $('[data-account-stats]').textContent = `${result.meta.total} akun`;
         },
     });
 
@@ -36,26 +36,26 @@ export function initAccounts(config) {
         const identity = node('td');
         const person = node('div', null, 'reference-person');
         const copy = node('div');
-        copy.append(node('strong', account.name), node('small', account.login_nip || '-'));
+        copy.append(node('strong', account.name), node('small', account.loginNip || '-'));
         person.append(node('span', initials(account.name), 'avatar'), copy);
         identity.append(person);
-        const area = account.unit_name || account.division_name;
-        const global = ['admin', 'super_hc'].includes(account.role_key);
+        const area = account.unitName || account.divisionName;
+        const global = ['admin', 'super_hc'].includes(account.roleKey);
         const access = global
             ? 'Seluruh organisasi'
             : area
-              ? `${account.role_key === 'kepala_unit' ? 'Unit' : 'Divisi'} ${area}`
+              ? `${account.roleKey === 'kepala_unit' ? 'Unit' : 'Divisi'} ${area}`
               : 'Belum ditugaskan';
         const stateCell = node('td');
         const badge = node('span');
-        status(badge, account.is_active ? 'Aktif' : 'Belum', account.is_active ? 'Aktif' : 'Nonaktif');
+        status(badge, account.isActive ? 'Aktif' : 'Belum', account.isActive ? 'Aktif' : 'Nonaktif');
         stateCell.append(badge);
         const actions = node('td', null, 'numeric');
         const wrap = node('div', null, 'admin-row-actions');
         for (const [action, label] of [
             ['edit', 'Ubah'],
             ['reset', 'Sandi'],
-            ['toggle', account.is_active ? 'Nonaktifkan' : 'Aktifkan'],
+            ['toggle', account.isActive ? 'Nonaktifkan' : 'Aktifkan'],
             ['delete', 'Hapus'],
         ]) {
             const button = node('button', label, action === 'delete' ? 'v2-row-action admin-action-danger' : 'link v2-row-action');
@@ -69,9 +69,9 @@ export function initAccounts(config) {
         tr.append(
             identity,
             node('td', account.email || '-', 'admin-email'),
-            node('td', ROLE_LABELS[account.role_key] || account.role_key, 'admin-role'),
+            node('td', ROLE_LABELS[account.roleKey] || account.roleKey, 'admin-role'),
             node('td', access, area || global ? '' : 'text-muted'),
-            node('td', account.last_login_at ? when(account.last_login_at) : 'Belum pernah', account.last_login_at ? 'admin-time' : 'admin-time text-muted'),
+            node('td', account.lastLoginAt ? when(account.lastLoginAt) : 'Belum pernah', account.lastLoginAt ? 'admin-time' : 'admin-time text-muted'),
             stateCell,
             actions,
         );
@@ -83,10 +83,10 @@ export function initAccounts(config) {
         $('[data-form-error]', form).hidden = true;
         field(form, 'id').value = account?.id ?? '';
         field(form, 'name').value = account?.name ?? '';
-        field(form, 'login_nip').value = account?.login_nip ?? '';
+        field(form, 'login_nip').value = account?.loginNip ?? '';
         field(form, 'email').value = account?.email ?? '';
-        field(form, 'role_key').value = account?.role_key ?? 'kepala_unit';
-        field(form, 'is_active').checked = account ? !!account.is_active : true;
+        field(form, 'role_key').value = account?.roleKey ?? 'kepala_unit';
+        field(form, 'is_active').checked = account ? !!account.isActive : true;
         $('[data-password-field]', form).hidden = !!account;
         field(form, 'password').required = !account;
         $('#account-form-dialog-title').textContent = account ? 'Ubah akun' : 'Tambah akun';
@@ -145,15 +145,15 @@ export function initAccounts(config) {
         }
         if (action === 'toggle') {
             const ok = await confirm(
-                account.is_active
+                account.isActive
                     ? `Nonaktifkan ${account.name}? Akun tidak dapat masuk dan sesi aktifnya diakhiri.`
                     : `Aktifkan kembali ${account.name}?`,
-                { label: account.is_active ? 'Nonaktifkan' : 'Aktifkan' },
+                { label: account.isActive ? 'Nonaktifkan' : 'Aktifkan' },
             );
             if (!ok) return;
             return api.perform(null, async () => {
-                await api.request(`/accounts/${account.id}`, 'PATCH', { is_active: !account.is_active });
-                toast(account.is_active ? 'Akun dinonaktifkan.' : 'Akun diaktifkan.');
+                await api.request(`/accounts/${account.id}`, 'PATCH', { is_active: !account.isActive });
+                toast(account.isActive ? 'Akun dinonaktifkan.' : 'Akun diaktifkan.');
                 await table.reload();
             });
         }

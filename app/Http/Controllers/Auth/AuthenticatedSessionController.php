@@ -64,13 +64,6 @@ class AuthenticatedSessionController extends Controller
         return response()->json(['data' => ['user' => $user->fresh(), 'role' => $ctx->role, 'home' => $ctx->home(), 'csrf_token' => $r->session()->token()]]);
     }
 
-    public function show(Request $r)
-    {
-        $ctx = $r->attributes->get('access_context');
-
-        return response()->json(['data' => ['user' => $r->user(), 'role' => $ctx->role, 'division_id' => $ctx->divisionId, 'unit_id' => $ctx->unitId, 'home' => $ctx->home()]]);
-    }
-
     public function destroy(Request $r)
     {
         $auth = app(BetterAuth::class);

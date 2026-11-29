@@ -53,7 +53,8 @@ class BetterAuth
         }
         $r->attributes->set('better_auth_session', $data['session']);
         $session = DB::table('auth_sessions')->where('id', $data['session']['id'])->where('userId', $data['user']['id'])->first();
-        if (! $session || now()->diffInSeconds(CarbonImmutable::parse($session->last_activity_at, 'UTC'), true) >= 1800) {
+        $idle = $session ? now()->diffInSeconds(CarbonImmutable::parse($session->last_activity_at, 'UTC'), true) : null;
+        if ($idle === null || $idle >= 1800) {
             $this->expire($r);
 
             return null;
@@ -77,8 +78,14 @@ class BetterAuth
             return null;
         }
         $r->attributes->set('better_auth_session', $data['session']);
+        // ActiveContext reuses this instead of resolving the same user and scope a second time.
+        $r->attributes->set('better_auth_context', $ctx);
 
-        DB::table('auth_sessions')->where('id', $session->id)->update(['last_activity_at' => now()]);
+        // Activity is stored at most once a minute: a skipped write only makes the stored time older, so the
+        // 30-minute idle timeout can end up to a minute early, never later.
+        if ($idle >= 60) {
+            DB::table('auth_sessions')->where('id', $session->id)->update(['last_activity_at' => now()]);
+        }
 
         return $user;
     }

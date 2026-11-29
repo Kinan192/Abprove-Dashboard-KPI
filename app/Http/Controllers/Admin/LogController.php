@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\LogFilterRequest;
 use App\Services\Admin\LogService;
+use App\Support\ApiJson;
 use Illuminate\Http\JsonResponse;
 
 class LogController extends Controller
@@ -13,7 +14,7 @@ class LogController extends Controller
 
     public function index(LogFilterRequest $r, string $type): JsonResponse
     {
-        return response()->json($this->logs->paginate($type, $r->filters()));
+        return ApiJson::page($this->logs->paginate($type, $r->filters()));
     }
 
     public function audit(int $event): JsonResponse
