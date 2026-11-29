@@ -6,7 +6,8 @@
         "dev": "vite",
         "build": "vite build",
         "auth:start": "npm run start --workspace @kpi/auth",
-        "start": "node tools/serve.mjs"
+        "start": "node tools/serve.mjs",
+        "deploy:package": "node tools/package-deploy.mjs"
     },
     "devDependencies": {
         "@tailwindcss/vite": "^4.0.0",

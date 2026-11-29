@@ -1,6 +1,7 @@
 /.env
 /.env.*
 !/.env.example
+!/.env.production.example
 /vendor/
 /node_modules/
 /public/build/
@@ -21,3 +22,4 @@
 
 # Audit data with real account emails (local only)
 /audit-data/
+/dist/

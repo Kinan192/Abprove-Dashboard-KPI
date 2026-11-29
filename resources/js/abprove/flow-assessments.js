@@ -126,6 +126,19 @@ export function initFlowAssessments(c, s, link) {
         ) &&
         s.unit(p.unitId)?.active &&
         s.division(p.divisionId)?.active;
+    /** Not scored yet or returned for revision: work still to do, whether or not the period is open now. */
+    const needsScore = (p) => ['Belum', 'Dikembalikan'].includes(s.assessment(p.id).status);
+    /** Why the open sheet cannot be filled now, shown next to the send button. */
+    function readOnlyReason(p) {
+        const status = s.assessment(p.id).status;
+        if (status === 'Final') return 'Final · hanya baca';
+        if (status === 'Diajukan') return 'Menunggu keputusan Kepala Divisi · hanya baca';
+        if (status === 'Tidak dinilai') return 'Tidak dinilai pada periode ini';
+        const blocked = s.canWrite(p.type, p.unitId, status === 'Dikembalikan' ? 'resubmit' : null);
+        if (blocked) return `Belum dapat diisi: ${blocked}`;
+        if (!s.unit(p.unitId)?.active || !s.division(p.divisionId)?.active) return 'Unit atau divisi nonaktif · hanya baca';
+        return 'Hanya baca';
+    }
     /*
      * Drafts: unsent work per person-period, kept here and saved to the server shortly after typing, so moving to
      * another person or reloading keeps it. A score draft holds an editable sheet (scores, measurements, findings),
@@ -331,9 +344,11 @@ export function initFlowAssessments(c, s, link) {
         const p = s.person(selected),
             k = p && draftKey('score', p.id),
             has = !!p && editable(p) && drafts.has(k);
-        el.textContent = !p || !editable(p)
+        el.textContent = !p
             ? 'Hanya baca'
-            : has || draftStates.get(k) === 'saving'
+            : !editable(p)
+              ? readOnlyReason(p)
+              : has || draftStates.get(k) === 'saving'
               ? draftMessage(k, 'Draft tersimpan · belum dikirim')
               : 'Isi lengkap, lalu kirim';
         const discard = $('[data-flow-action="discard-draft"]');
@@ -734,7 +749,7 @@ export function initFlowAssessments(c, s, link) {
         for (const p of rows.filter(
             (p) =>
                 `${p.name} ${p.nip}`.toLowerCase().includes(q) &&
-                (peopleTab === 'all' || editable(p)),
+                (peopleTab === 'all' || needsScore(p)),
         )) {
             const button = clone('flow-person-button', rail);
             button.dataset.personPick = p.id;
@@ -758,6 +773,14 @@ export function initFlowAssessments(c, s, link) {
             'Pilih orang',
         );
         if (mobile) mobile.value = selected || '';
+        const notice = $('[data-period-notice]');
+        if (notice) {
+            const blocked = s.canWrite(kind);
+            notice.hidden = !blocked;
+            notice.textContent = blocked
+                ? `${blocked} Nilai ${labelCycle(s.cycleKey)} dapat diisi setelah Super HC membuka periode di menu KPI & Periode. Sementara ini lembar hanya dapat dibaca.`
+                : '';
+        }
         const mount = $('[data-score-mount]'),
             p = s.person(selected);
         if (!p) {

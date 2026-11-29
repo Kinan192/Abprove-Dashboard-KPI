@@ -19,7 +19,7 @@ class BetterAuth
     public function call(Request $r, string $path, ?array $body = null): Response
     {
         try {
-            $headers = ['Origin' => config('better_auth.origin'), 'Cookie' => $this->cookieHeader($r), 'User-Agent' => $r->userAgent() ?? '', 'X-Kpi-Client-Ip' => $r->ip()];
+            $headers = ['Origin' => config('better_auth.origin'), 'Cookie' => $this->cookieHeader($r), 'User-Agent' => $r->userAgent() ?? '', 'X-Kpi-Client-Ip' => $r->ip(), 'X-Kpi-Internal' => config('better_auth.internal_key')];
             $client = Http::baseUrl(config('better_auth.url').'/api/auth')->acceptJson()->withHeaders($headers)->connectTimeout(2)->timeout(8);
             $response = $body === null ? $client->get($path) : $client->post($path, $body);
             foreach ($response->toPsrResponse()->getHeader('Set-Cookie') as $cookie) {

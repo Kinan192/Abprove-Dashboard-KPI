@@ -1,4 +1,5 @@
 import { createServer } from 'node:http';
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { resolve, dirname } from 'node:path';
 import dotenv from 'dotenv';
@@ -131,7 +132,22 @@ export const auth = betterAuth({
     },
 });
 const handler = toNodeHandler(auth);
+/**
+ * Key Laravel sends in X-Kpi-Internal (HMAC of BETTER_AUTH_SECRET, see config/better_auth.php). On shared hosting
+ * the service is reachable through the web server (cPanel Node.js App), so every request without the key is
+ * answered 404: browsers never talk to this service directly.
+ */
+const internalKey = createHmac('sha256', env.BETTER_AUTH_SECRET).update('kpi-internal').digest();
+function internal(req) {
+    const given = Buffer.from(String(req.headers['x-kpi-internal'] || ''), 'hex');
+    return given.length === internalKey.length && timingSafeEqual(given, internalKey);
+}
 const server = createServer(async (req, res) => {
+    if (!internal(req)) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end('{"message":"Not found"}');
+        return;
+    }
     if (req.url === '/health') {
         try {
             await pool.query('SELECT id FROM auth_sessions LIMIT 0');
@@ -168,6 +184,7 @@ server.on('error', async (error) => {
     await pool.end().catch(() => {});
     process.exit(1);
 });
+// Under Passenger (cPanel Node.js App) the port and host given here are replaced by Passenger's own socket.
 server.listen(Number(env.BETTER_AUTH_PORT || 3031), '127.0.0.1', () =>
     console.log('Better Auth siap pada loopback.'),
 );

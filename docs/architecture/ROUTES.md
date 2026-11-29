@@ -30,6 +30,7 @@ Seluruh route bisnis memakai web/CSRF, guard Better Auth, konteks role (`context
 - **Autentikasi per request:** guard Better Auth memuat user dan me-resolve scope sekali; `ActiveContext` memakai hasil yang sama (atribut request `better_auth_context`), dan cek schema v2 (`DomainSchema::ready`) dijalankan sekali per request. `auth_sessions.last_activity_at` ditulis paling sering sekali per menit, sehingga batas idle 30 menit bisa berakhir paling cepat satu menit lebih awal, tidak pernah lebih lambat.
 - **Konversi camelCase** dilakukan dari data asli respons (`JsonResponse::$original`), tanpa decode JSON ulang.
 - **Header keamanan** (`SecurityHeaders`) di semua respons web: `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy: same-origin`, HSTS saat HTTPS, dan `X-Powered-By` dihapus. JSON selalu `Cache-Control: no-store, private`.
+- **Server login (Better Auth):** hanya dipanggil Laravel dan hanya menjawab permintaan yang membawa header `X-Kpi-Internal` (HMAC dari `BETTER_AUTH_SECRET`). Permintaan lain dijawab 404, sehingga aman walau di cPanel layanan ini berjalan sebagai Node.js App dengan alamat web sendiri. Lihat `docs/deploy/DEPLOY-CPANEL.md`.
 - **Server:** `npm start` menjalankan PHP dengan OPcache bila ekstensinya tersedia (timestamp tetap dicek tiap request). Produksi wajib OPcache, `php artisan optimize`, dan `APP_DEBUG=false` (dengan debug aktif, respons error JSON memuat stack trace).
 
 ## Bacaan JSON

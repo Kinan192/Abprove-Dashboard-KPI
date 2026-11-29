@@ -1,0 +1,149 @@
+# Deploy ke cPanel (ArenHost · abprove.my.id)
+
+Panduan ini untuk hosting cPanel dengan **Setup Node.js App**, **Select PHP Version**, **Terminal** dan **Cron Jobs**.
+Contoh memakai akun cPanel `abprovem` (folder home `/home/abprovem`) dan domain `abprove.my.id`.
+
+Susunan di server:
+
+| Bagian | Lokasi | Keterangan |
+|---|---|---|
+| Aplikasi Laravel | `/home/abprovem/abprove` | Di luar `public_html`, sehingga `.env` dan kode tidak bisa diakses dari web |
+| Halaman web | `public_html` → tautan ke `abprove/public` | Domain utama menampilkan aplikasi |
+| Server login (Better Auth) | Node.js App, root `abprove/services/auth`, URL `auth.abprove.my.id` | Hanya melayani Laravel; permintaan dari luar dijawab 404 |
+| Jadwal | Cron tiap menit `php artisan schedule:run` | Pengingat email otomatis dan email tenggat |
+
+---
+
+## 1. Siapkan paket di komputer
+
+```powershell
+npm run deploy:package
+```
+
+Hasilnya `dist/abprove-deploy.zip`: aset sudah dibuild, `vendor` tanpa paket pengembangan, **tanpa** `.env`, log, backup dan `audit-data`.
+
+## 2. PHP
+
+cPanel › **Select PHP Version**:
+
+1. Pilih versi **8.3** (atau 8.4), tekan **Set as current**.
+2. Tab **Extensions**: pastikan tercentang `bcmath`, `curl`, `dom`, `fileinfo`, `intl`, `mbstring`, `mysqlnd`, `nd_pdo_mysql` (atau `pdo_mysql`), `opcache`, `openssl`, `xml`, `zip`.
+
+## 3. Database
+
+cPanel › **Database Wizard**:
+
+1. Nama database: `kpi` → menjadi `abprovem_kpi`.
+2. User: `kpi` → menjadi `abprovem_kpi`, kata sandi kuat (tekan *Password Generator*, simpan di tempat aman).
+3. Hak akses: **ALL PRIVILEGES**.
+
+## 4. Subdomain untuk server login
+
+cPanel › **Domains** › *Create A New Domain*: `auth.abprove.my.id` (biarkan document root bawaan, misalnya `/home/abprovem/auth.abprove.my.id`).
+
+## 5. Upload aplikasi
+
+1. cPanel › **File Manager** › buka `/home/abprovem` (folder home, **bukan** `public_html`).
+2. **Upload** `abprove-deploy.zip`, lalu klik kanan › **Extract** ke `/home/abprovem`. Hasilnya folder `/home/abprovem/abprove`.
+3. Hapus file zip setelah diekstrak.
+
+## 6. Konfigurasi dan database (Terminal)
+
+cPanel › **Terminal**:
+
+```bash
+cd ~/abprove
+php -v                                   # pastikan 8.3 atau lebih baru
+cp .env.production.example .env
+nano .env                                # isi DB_DATABASE, DB_USERNAME, DB_PASSWORD (dan MAIL_PASSWORD bila sudah ada)
+php artisan key:generate --force
+php artisan kpi:auth-key                 # mengisi BETTER_AUTH_SECRET
+php artisan migrate --force              # membuat seluruh tabel
+php artisan kpi:create-admin --name="Administrator" --email=lovabion@gmail.com
+php artisan optimize
+chmod -R 775 storage bootstrap/cache
+```
+
+`kpi:create-admin` menanyakan kata sandi Admin (minimal 12 karakter, huruf dan angka).
+Di `nano`: simpan dengan `Ctrl+O`, Enter, keluar dengan `Ctrl+X`.
+
+## 7. Arahkan domain ke aplikasi
+
+Masih di Terminal:
+
+```bash
+mv ~/public_html ~/public_html_lama
+ln -s ~/abprove/public ~/public_html
+```
+
+`public_html_lama` boleh dihapus setelah situs berjalan.
+
+## 8. Server login (Node.js App)
+
+cPanel › **Setup Node.js App** › **Create Application**:
+
+| Isian | Nilai |
+|---|---|
+| Node.js version | 20 atau lebih baru (pilih yang tertinggi) |
+| Application mode | Production |
+| Application root | `abprove/services/auth` |
+| Application URL | `auth.abprove.my.id` (kosongkan kolom path di sebelahnya) |
+| Application startup file | `app.cjs` |
+
+Tekan **Create**, lalu **Run NPM Install**, lalu **Restart**. Variabel lingkungan tidak perlu diisi: server login membaca `~/abprove/.env`.
+
+## 9. SSL
+
+cPanel › **SSL/TLS Status** › centang `abprove.my.id`, `www.abprove.my.id` dan `auth.abprove.my.id` › **Run AutoSSL**.
+Tunggu sampai ketiganya bergembok hijau (bisa beberapa menit, setelah DNS domain mengarah ke server).
+
+## 10. Cron job
+
+cPanel › **Cron Jobs** › *Common Settings*: **Once Per Minute**. Command:
+
+```bash
+cd /home/abprovem/abprove && php artisan schedule:run >> /dev/null 2>&1
+```
+
+## 11. Email pengirim
+
+1. cPanel › **Email Accounts** › buat `no-reply@abprove.my.id`.
+2. Isi `MAIL_PASSWORD` di `~/abprove/.env` dengan kata sandinya.
+3. Terminal: `cd ~/abprove && php artisan optimize`.
+
+## 12. Uji
+
+1. Buka `https://abprove.my.id/login`, masuk sebagai Admin.
+2. Buka `https://auth.abprove.my.id/health`: jawaban **404 "Not found"** itu benar (server login menolak akses langsung).
+3. Lanjutkan pengisian data: Admin membuat akun dari `audit-data/Akun-Audit-v2.xlsx`, Super HC mengimpor `audit-data/Template-Impor-Staf-Dummy-v2.xlsx`, lalu KPI & Periode.
+
+---
+
+## Bila ada masalah
+
+| Gejala | Periksa |
+|---|---|
+| "Layanan autentikasi belum siap/berjalan" saat login | Node.js App berstatus *started*; `BETTER_AUTH_INTERNAL_URL=https://auth.abprove.my.id`; SSL subdomain sudah aktif (sementara bisa `http://auth.abprove.my.id`). Log ada di `~/abprove/services/auth/stderr.log`. |
+| Server login gagal terhubung ke database | Ubah `DB_HOST` menjadi `localhost` atau `127.0.0.1` (coba yang lain), lalu **Restart** Node.js App. |
+| Halaman error 500 | `~/abprove/storage/logs/laravel-*.log`. Pastikan `storage` dan `bootstrap/cache` bisa ditulis (`chmod -R 775`). |
+| Perubahan `.env` tidak terbaca | `php artisan optimize`, lalu Restart Node.js App. |
+| Email tidak terkirim | Admin › Log sistem › Email. Periksa `MAIL_*` dan kata sandi akun email. |
+
+## Memperbarui aplikasi
+
+1. Di komputer: `npm run deploy:package`.
+2. Upload zip ke `/home/abprovem`, ekstrak ke folder sementara (misalnya `abprove_baru`).
+3. Terminal:
+
+```bash
+cd ~
+cp abprove/.env abprove_baru/.env
+cp -r abprove/storage/app/private/. abprove_baru/storage/app/private/
+mv abprove abprove_lama && mv abprove_baru abprove
+cd abprove && php artisan migrate --force && php artisan optimize && chmod -R 775 storage bootstrap/cache
+```
+
+4. Setup Node.js App › aplikasi server login › **Run NPM Install** (bila ada perubahan dependensi) › **Restart**.
+5. Setelah situs dicek berjalan, hapus `~/abprove_lama`.
+
+Tautan `public_html` tetap mengarah ke `~/abprove/public`, jadi tidak perlu dibuat ulang.

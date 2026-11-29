@@ -9,6 +9,7 @@ import {
     writeFileSync,
 } from 'node:fs';
 import net from 'node:net';
+import { createHmac } from 'node:crypto';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { projectFingerprint, projectRoot } from './project-identity.mjs';
@@ -103,6 +104,7 @@ async function inspect(service, project) {
         const response = await fetch(service.url, {
             signal: AbortSignal.timeout(1500),
             redirect: 'error',
+            headers: service.headers,
         });
         data = await response.json();
     } catch {
@@ -182,6 +184,7 @@ async function waitReady(service, child, project) {
         try {
             const response = await fetch(service.url, {
                 signal: AbortSignal.timeout(1000),
+                headers: service.headers,
             });
             const data = await response.json();
             if (
@@ -218,6 +221,12 @@ async function start() {
         port: authPort,
         marker: 'better-auth',
         url: `http://127.0.0.1:${authPort}/health`,
+        // The auth service only answers requests carrying Laravel's internal key.
+        headers: {
+            'X-Kpi-Internal': createHmac('sha256', process.env.BETTER_AUTH_SECRET || '')
+                .update('kpi-internal')
+                .digest('hex'),
+        },
     };
     const app = {
         name: 'Laravel',
