@@ -181,7 +181,7 @@ class AutoReminderService
         $left = $offset === 0 ? 'berakhir hari ini' : "tinggal {$offset} hari";
         $message = $role === 'kepala_unit'
             ? "Batas pengajuan penilaian KPI staf periode {$period} {$left}. Mohon lengkapi dan ajukan sebelum batas waktu."
-            : "Batas persetujuan dan penilaian Kepala Unit periode {$period} {$left}. Mohon tindak lanjuti sebelum batas waktu.";
+            : "Batas persetujuan dan penilaian Kepala Unit/Ruang periode {$period} {$left}. Mohon tindak lanjuti sebelum batas waktu.";
 
         return ["Pengingat KPI {$period} · H-{$offset}", $message];
     }

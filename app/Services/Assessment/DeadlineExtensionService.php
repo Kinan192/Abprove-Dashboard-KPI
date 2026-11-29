@@ -270,7 +270,7 @@ class DeadlineExtensionService
                 if ($d['submitted'] + $d['heads_not_started'] && $due->lt($now) && ! $active->contains(fn ($r) => $r->role_key === 'kepala_divisi' && (int) $r->division_id === $d['id'])) {
                     $targets[] = ['kepala_divisi', $d['id'], $due, $d['name'], [
                         ['label' => 'Menunggu persetujuan', 'value' => $d['submitted'], 'unit' => 'pengajuan', 'note' => 'Belum diputuskan', 'tone' => 'info'],
-                        ['label' => 'Kepala Unit belum dinilai', 'value' => $d['heads_not_started'], 'unit' => 'orang', 'note' => 'Belum ditetapkan', 'tone' => 'neutral'],
+                        ['label' => 'Kepala Unit/Ruang belum dinilai', 'value' => $d['heads_not_started'], 'unit' => 'orang', 'note' => 'Belum ditetapkan', 'tone' => 'neutral'],
                     ]];
                 }
             }
@@ -281,7 +281,7 @@ class DeadlineExtensionService
                 }
                 foreach ($this->heads($role, $areaId) as $head) {
                     $this->send($head, 'Batas '.($role === 'kepala_unit' ? 'pengajuan' : 'persetujuan').' '.$this->month($cycle).' sudah lewat', 'emails.deadline-passed', [
-                        'period' => $this->month($cycle), 'recipientName' => $head->name, 'roleLabel' => $role === 'kepala_unit' ? 'Kepala Unit' : 'Kepala Divisi',
+                        'period' => $this->month($cycle), 'recipientName' => $head->name, 'roleLabel' => $role === 'kepala_unit' ? 'Kepala Unit/Ruang' : 'Kepala Divisi',
                         'isUnitHead' => $role === 'kepala_unit', 'area' => $area, 'dueLabel' => $this->label($due),
                         'closesLabel' => CarbonImmutable::parse($cycle->closes_at, 'UTC')->setTimezone(self::ZONE)->locale('id')->translatedFormat('d F Y'),
                         'stats' => $stats, 'requestUrl' => url(($role === 'kepala_unit' ? '/unit' : '/division').'/dashboard?cycle='.substr($cycle->assessment_month, 0, 7).'&extension=request'),
@@ -309,7 +309,7 @@ class DeadlineExtensionService
             $gap = (int) CarbonImmutable::parse($cycle->submission_due_at, 'UTC')->diffInMinutes(CarbonImmutable::parse($cycle->approval_due_at, 'UTC'));
             $approval = $approvalDate ? $this->date($approvalDate) : $due->addMinutes($gap);
             if ($approval->lt($due)) {
-                throw new BusinessRule('EXTENSION_DATE', 'Batas persetujuan Kepala Divisi tidak boleh sebelum tenggat Kepala Unit.', 422);
+                throw new BusinessRule('EXTENSION_DATE', 'Batas persetujuan Kepala Divisi tidak boleh sebelum tenggat Kepala Unit/Ruang.', 422);
             }
             if ($approval->gt($approvalCap)) {
                 $approval = $approvalDate ? throw new BusinessRule('EXTENSION_DATE', 'Batas persetujuan melewati batas persetujuan periode berikutnya ('.$this->label($approvalCap).').', 422) : $approvalCap;
@@ -479,12 +479,12 @@ class DeadlineExtensionService
         $work = $this->areaWork($this->work($this->systemContext(), $cycle), $row);
         $stats = $row->role_key === 'kepala_unit'
             ? [['label' => 'Belum diisi', 'value' => $work['not_started'] ?? 0, 'unit' => 'staf', 'tone' => 'neutral'], ['label' => 'Dikembalikan', 'value' => $work['returned'] ?? 0, 'unit' => 'staf', 'tone' => 'warn']]
-            : [['label' => 'Menunggu persetujuan', 'value' => $work['submitted'] ?? 0, 'unit' => 'pengajuan', 'tone' => 'info'], ['label' => 'Kepala Unit belum dinilai', 'value' => $work['heads_not_started'] ?? 0, 'unit' => 'orang', 'tone' => 'neutral']];
+            : [['label' => 'Menunggu persetujuan', 'value' => $work['submitted'] ?? 0, 'unit' => 'pengajuan', 'tone' => 'info'], ['label' => 'Kepala Unit/Ruang belum dinilai', 'value' => $work['heads_not_started'] ?? 0, 'unit' => 'orang', 'tone' => 'neutral']];
         $base = $row->role_key === 'kepala_unit' ? $this->deadlines->submission($cycle, (int) $row->unit_id) : $this->deadlines->approval($cycle, (int) $row->division_id);
         foreach (DB::table('scope_assignments as s')->join('users as u', 'u.id', '=', 's.user_id')->where('s.role_key', 'super_hc')->whereNull('s.revoked_at')->where('u.is_active', true)->select('u.id', 'u.name', 'u.email', 'u.email_notifications')->get() as $hc) {
             $this->send($hc, 'Permintaan perpanjangan · '.$area, 'emails.extension-request', [
                 'period' => $this->month($cycle), 'recipientName' => $hc->name, 'requesterName' => $row->requester_name_snapshot,
-                'requesterRole' => $row->role_key === 'kepala_unit' ? 'Kepala Unit' : 'Kepala Divisi', 'area' => $area,
+                'requesterRole' => $row->role_key === 'kepala_unit' ? 'Kepala Unit/Ruang' : 'Kepala Divisi', 'area' => $area,
                 'originalDue' => $this->label($base), 'requestedDue' => $this->label(CarbonImmutable::parse($row->requested_due_at, 'UTC')),
                 'reason' => $row->reason, 'stats' => $stats,
                 'reviewUrl' => url('/hc/extensions?cycle='.substr($cycle->assessment_month, 0, 7)), 'profileUrl' => url('/hc/profile'),
@@ -505,7 +505,7 @@ class DeadlineExtensionService
         foreach ($recipients as $user) {
             $this->send($user, ($approved ? 'Perpanjangan disetujui · ' : 'Perpanjangan tidak disetujui · ').$this->month($cycle), 'emails.extension-decision', [
                 'approved' => $approved, 'period' => $this->month($cycle), 'recipientName' => $user->name,
-                'roleLabel' => $unitHead ? 'Kepala Unit' : 'Kepala Divisi', 'area' => $this->present($row)['area'],
+                'roleLabel' => $unitHead ? 'Kepala Unit/Ruang' : 'Kepala Divisi', 'unitHead' => $unitHead, 'area' => $this->present($row)['area'],
                 'decidedBy' => ($row->decider_name_snapshot ?? 'Super HC').' (Super HC)', 'note' => $row->decision_note ?? ($approved ? 'Perpanjangan diberikan.' : ''),
                 'newDue' => $due ? $this->label($due) : null, 'dueIn' => $due ? $this->countdown($due) : null, 'originalDue' => $this->label($original),
                 'chainNote' => $approved && $unitHead && $row->approval_due_at ? 'Batas persetujuan Kepala Divisi untuk unit ini ikut diperpanjang sampai '.$this->label(CarbonImmutable::parse($row->approval_due_at, 'UTC')).'.' : null,

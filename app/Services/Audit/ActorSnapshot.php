@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\DB;
  */
 class ActorSnapshot
 {
-    public const POSITIONS = ['kepala_unit' => 'Kepala Unit', 'kepala_divisi' => 'Kepala Divisi', 'super_hc' => 'Super HC', 'admin' => 'Admin'];
+    public const POSITIONS = ['kepala_unit' => 'Kepala Unit/Ruang', 'kepala_divisi' => 'Kepala Divisi', 'super_hc' => 'Super HC', 'admin' => 'Admin'];
 
     /**
      * Actor name for audit readers joined as `audit_events a` LEFT JOIN `users u`. Events recorded before snapshots

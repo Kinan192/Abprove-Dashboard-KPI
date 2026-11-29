@@ -125,7 +125,7 @@ class EmployeeImport
         }
         $batch = ['import_id' => $data['request_id'], 'import_size' => count($checked)];
         $ids = ['divisions' => [], 'units' => [], 'positions' => []];
-        // Positions first: an area can only be created once an active position exists.
+        // Positions, then divisions, then units: a new unit may belong to a new division of the same file.
         foreach (['positions', 'divisions', 'units'] as $resource) {
             foreach ($masters[$resource] as $r) {
                 $key = mb_strtolower($r['code']);
@@ -397,7 +397,7 @@ class EmployeeImport
                     } elseif (! $head) {
                         $errors[] = "Akun kepala {$r['head']} tidak ditemukan.";
                     } elseif (! $head->is_active || $head->role_key !== self::HEAD_ROLES[$resource]) {
-                        $errors[] = "Akun {$head->name} harus aktif dengan role ".($resource === 'units' ? 'Kepala Unit' : 'Kepala Divisi').'.';
+                        $errors[] = "Akun {$head->name} harus aktif dengan role ".($resource === 'units' ? 'Kepala Unit/Ruang' : 'Kepala Divisi').'.';
                     } elseif ($head->assigned) {
                         $errors[] = "Akun {$head->name} sudah menjadi kepala area lain.";
                     } elseif (isset($usedHeads[$head->id])) {

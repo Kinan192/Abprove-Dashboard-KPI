@@ -4,7 +4,7 @@ export const ROLE_LABELS = {
     admin: 'Admin',
     super_hc: 'Super HC',
     kepala_divisi: 'Kepala Divisi',
-    kepala_unit: 'Kepala Unit',
+    kepala_unit: 'Kepala Unit/Ruang',
 };
 
 /** Formats a UTC database timestamp ("Y-m-d H:i:s.u") in WIB. */

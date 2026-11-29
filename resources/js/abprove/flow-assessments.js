@@ -25,7 +25,7 @@ import '../../css/assessment-history.css';
 /** History event labels; codes come from assessment_events.action. */
 const HISTORY_ACTIONS = {
     submitted: 'Mengajukan penilaian',
-    head_finalized: 'Menetapkan nilai Kepala Unit (Final)',
+    head_finalized: 'Menetapkan nilai Kepala Unit/Ruang (Final)',
     resubmitted: 'Mengajukan ulang setelah perbaikan',
     withdrawn: 'Membatalkan pengajuan',
     adjusted: 'Mengoreksi nilai sebelum Final',
@@ -432,8 +432,8 @@ export function initFlowAssessments(c, s, link) {
             sheet,
             '[data-kind]',
             p.type === 'member'
-                ? 'Staf · dinilai Kepala Unit'
-                : 'Kepala Unit · dinilai Kepala Divisi',
+                ? 'Staf · dinilai Kepala Unit/Ruang'
+                : `${p.job} · dinilai Kepala Divisi`,
         );
         text(
             sheet,
@@ -764,7 +764,7 @@ export function initFlowAssessments(c, s, link) {
             mount.replaceChildren();
             empty(
                 mount,
-                'Belum ada staf/Kepala Unit dalam tanggung jawab Anda. Hubungi Super HC untuk menyiapkan akun dan penempatan.',
+                'Belum ada staf/Kepala Unit/Ruang dalam tanggung jawab Anda. Hubungi Super HC untuk menyiapkan akun dan penempatan.',
             );
             $('[data-score-actions]').hidden = true;
             return;
@@ -864,7 +864,7 @@ export function initFlowAssessments(c, s, link) {
                 node('strong', p.name, 'block font-semibold'),
                 node(
                     'span',
-                    `${p.type === 'member' ? 'Staf' : 'Kepala Unit'} · NIP ${p.nip}`,
+                    `${p.type === 'member' ? 'Staf' : p.job} · NIP ${p.nip}`,
                     'block mt-1 text-xs text-muted',
                 ),
             );
@@ -960,11 +960,11 @@ export function initFlowAssessments(c, s, link) {
      */
     function reviewBlock(p, a, key) {
         if (p.type !== 'member')
-            return 'Nilai Kepala Unit ditetapkan langsung oleh Kepala Divisi, tanpa persetujuan.';
+            return 'Nilai Kepala Unit/Ruang ditetapkan langsung oleh Kepala Divisi, tanpa persetujuan.';
         if (a.status === 'Final') return 'Sudah Final. Nilai terkunci dan hanya dapat dibaca.';
         if (a.status === 'Dikembalikan')
-            return 'Sudah dikembalikan. Menunggu Kepala Unit memperbaiki dan mengajukan ulang.';
-        if (a.status !== 'Diajukan') return 'Belum ada pengajuan dari Kepala Unit.';
+            return 'Sudah dikembalikan. Menunggu Kepala Unit/Ruang memperbaiki dan mengajukan ulang.';
+        if (a.status !== 'Diajukan') return 'Belum ada pengajuan dari Kepala Unit/Ruang.';
         if (!a.snapshot) return 'Lembar pengajuan belum termuat. Muat ulang halaman.';
         if (key !== s.cycleKey)
             return `Pengajuan periode ${labelCycle(key)}. Buka periode tersebut untuk memutuskan.`;
@@ -1039,7 +1039,7 @@ export function initFlowAssessments(c, s, link) {
         text(
             document,
             '[data-review-period]',
-            `${labelCycle(key)} · ${p.type === 'member' ? 'Penilaian Staf' : 'Penilaian Kepala Unit'}`,
+            `${labelCycle(key)} · ${p.type === 'member' ? 'Penilaian Staf' : 'Penilaian Kepala Unit/Ruang'}`,
         );
         const hist = $('[data-review-mount] [data-review-history]');
         if (hist) {
@@ -1098,10 +1098,10 @@ export function initFlowAssessments(c, s, link) {
      * sheet with a required reason). Field visibility follows data attributes on the dialog (CSS).
      */
     const MODE_HELP = {
-        approve: 'Tetapkan Final dengan nilai usulan Kepala Unit. Lembar hanya dibaca.',
-        correct: 'Isi Nilai KD pada KPI yang Anda koreksi; kosongkan untuk memakai usulan Kepala Unit. Usulan tetap tercatat di riwayat.',
-        items: 'Centang KPI yang perlu diperbaiki dan tulis catatannya. Kepala Unit hanya dapat mengubah KPI yang dicentang.',
-        all: 'Seluruh lembar dibuka kembali untuk Kepala Unit. Tulis alasan pengembalian.',
+        approve: 'Tetapkan Final dengan nilai usulan Kepala Unit/Ruang. Lembar hanya dibaca.',
+        correct: 'Isi Nilai KD pada KPI yang Anda koreksi; kosongkan untuk memakai usulan Kepala Unit/Ruang. Usulan tetap tercatat di riwayat.',
+        items: 'Centang KPI yang perlu diperbaiki dan tulis catatannya. Kepala Unit/Ruang hanya dapat mengubah KPI yang dicentang.',
+        all: 'Seluruh lembar dibuka kembali untuk Kepala Unit/Ruang. Tulis alasan pengembalian.',
     };
     function applyReviewMode() {
         const dialog = $('#review-dialog');
@@ -1136,7 +1136,7 @@ export function initFlowAssessments(c, s, link) {
             '[data-flow-action="final"]',
             reviewMode === 'correct' ? 'Tetapkan Final dengan Nilai KD' : 'Tetapkan Final',
         );
-        text(dialog, '[data-flow-action="return"]', 'Kembalikan ke Kepala Unit');
+        text(dialog, '[data-flow-action="return"]', 'Kembalikan ke Kepala Unit/Ruang');
         $('[data-review-mount] [data-score-error]')?.setAttribute('hidden', '');
     }
     /** One timeline entry: frozen actor identity, transition, notes and per-KPI changes. */
@@ -1366,7 +1366,7 @@ export function initFlowAssessments(c, s, link) {
             await review(id, s.cycleKey, { notes });
             // Notes of KPIs without a saved score stay a draft.
             saveReviewDraft();
-            toast('Nilai KD tersimpan. Usulan Kepala Unit tetap tercatat.');
+            toast('Nilai KD tersimpan. Usulan Kepala Unit/Ruang tetap tercatat.');
         });
     }
     /** Leaving a review keeps its KD scores and notes as a draft; the pending save is sent now. */
@@ -1417,7 +1417,7 @@ export function initFlowAssessments(c, s, link) {
                 }));
             } else if (!reason) return reviewError('Tulis alasan pengembalian seluruh penilaian.');
             body = { reason: reason || null, item_notes: notes };
-            extra = `${notes.length ? `Hanya ${notes.length} KPI yang dibuka untuk diperbaiki. ` : 'Seluruh lembar dibuka kembali. '}${draftChanged(single) ? 'Nilai KD yang belum disimpan tidak dipakai. ' : ''}Kepala Unit memperbaiki lalu mengajukan ulang.`;
+            extra = `${notes.length ? `Hanya ${notes.length} KPI yang dibuka untuk diperbaiki. ` : 'Seluruh lembar dibuka kembali. '}${draftChanged(single) ? 'Nilai KD yang belum disimpan tidak dipakai. ' : ''}Kepala Unit/Ruang memperbaiki lalu mengajukan ulang.`;
         } else {
             // "Setujui" finalises with the proposals (plus KD scores saved earlier); drafts count only when correcting.
             const plan =
@@ -1798,7 +1798,7 @@ export function initFlowAssessments(c, s, link) {
                 toast(
                     c.role === 'ku'
                         ? 'Penilaian diajukan ke Kepala Divisi.'
-                        : 'Nilai Kepala Unit sudah Final.',
+                        : 'Nilai Kepala Unit/Ruang sudah Final.',
                 );
             });
             // A failed send keeps the sheet as a draft.

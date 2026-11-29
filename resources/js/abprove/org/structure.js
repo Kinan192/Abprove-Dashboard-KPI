@@ -32,8 +32,8 @@ const KINDS = {
         set: 'units',
         title: 'Unit',
         noun: 'unit',
-        description: 'Unit berada di bawah satu divisi dan dipimpin satu Kepala Unit.',
-        headers: ['Nama unit', 'Kepala Unit', 'Divisi', 'Status', 'Tindakan'],
+        description: 'Unit berada di bawah satu divisi dan dipimpin satu Kepala Unit/Ruang.',
+        headers: ['Nama unit', 'Kepala Unit/Ruang', 'Divisi', 'Status', 'Tindakan'],
     },
     position: {
         set: 'positions',
@@ -165,6 +165,7 @@ export function initStructure(c, s) {
             action('Ubah', 'entityEdit');
             if (r.active && (kind === 'division' || kind === 'unit')) action('Kepala', 'headChange');
             if (r.active && kind === 'staff') action('Mutasi', 'staffTransfer');
+            if (kind === 'staff') action('Hapus', 'entityDelete');
             actions.append(group);
             tr.append(state, actions);
             return tr;
@@ -334,7 +335,7 @@ export function initStructure(c, s) {
                               h.assignedByName && `Ditetapkan oleh ${h.assignedByName}`,
                           ]),
                           historyList('Riwayat penugasan kepala saat ini', data.history.head, (h) => [
-                              `${h.roleKey === 'kepala_unit' ? 'Kepala Unit' : 'Kepala Divisi'} ${h.areaName || '-'}`,
+                              `${h.roleKey === 'kepala_unit' ? 'Kepala Unit/Ruang' : 'Kepala Divisi'} ${h.areaName || '-'}`,
                               `${when(h.assignedAt)} – ${h.revokedAt ? when(h.revokedAt) : 'sekarang'} WIB`,
                               h.note && `Catatan: ${h.note}`,
                           ]),
@@ -383,7 +384,7 @@ export function initStructure(c, s) {
                     view = node('button', 'Rincian', 'btn btn-small');
                 title.append(node('strong', u.name), badge(u.active));
                 meta.append(
-                    node('span', `Kepala Unit: ${head || 'Belum ditetapkan'}`, head || !u.active ? '' : 'text-warning'),
+                    node('span', `Kepala Unit/Ruang: ${head || 'Belum ditetapkan'}`, head || !u.active ? '' : 'text-warning'),
                     node('span', `${staff.get(u.id) || 0} staf aktif`),
                 );
                 view.type = 'button';
@@ -402,7 +403,7 @@ export function initStructure(c, s) {
             const unit = s.unit(placementNow(s, r)?.unitId);
             rows.push(['NIP', r.nip], ['Jabatan', position(r.positionId)?.name], ['Unit', unit?.name], ['Divisi', s.division(unit?.divisionId)?.name], ['Penilai', s.account(unit?.headId)?.name]);
         }
-        if (type === 'unit') rows.push(['Divisi', s.division(r.divisionId)?.name], ['Kepala Unit', s.account(r.headId)?.name || 'Belum ditetapkan']);
+        if (type === 'unit') rows.push(['Divisi', s.division(r.divisionId)?.name], ['Kepala Unit/Ruang', s.account(r.headId)?.name || 'Belum ditetapkan']);
         if (type === 'division') rows.push(['Kepala Divisi', s.account(r.headId)?.name || 'Belum ditetapkan'], ['Unit aktif', String(s.data.units.filter((u) => u.divisionId === r.id && u.active).length)]);
         if (type === 'position') rows.push(['Staf aktif', String(s.data.staff.filter((p) => p.active && p.positionId === r.id).length)]);
         $('[data-org-detail]').replaceChildren(...pairs(rows).children);
@@ -426,12 +427,43 @@ export function initStructure(c, s) {
         open('org-detail-dialog');
     }
 
+    /**
+     * Deletes a record that was never used. Staff with assessments (for example after resigning) cannot be deleted
+     * without losing their history, so the server refuses and the staff member is offered for deactivation instead.
+     */
     async function destroy(type, r) {
-        if (!(await confirm(`Hapus ${r.name}? Hanya data yang belum dipakai yang dapat dihapus; gunakan Nonaktif untuk data berhistori.`, { label: 'Hapus' }))) return;
+        const message =
+            type === 'staff'
+                ? `Hapus ${r.name}? Staf yang belum pernah dinilai dihapus permanen. Staf yang sudah punya riwayat penilaian (misalnya resign) tidak dihapus, melainkan dinonaktifkan agar nilainya tetap tersimpan.`
+                : `Hapus ${r.name}? Hanya data yang belum dipakai yang dapat dihapus; gunakan Nonaktif untuk data berhistori.`;
+        if (!(await confirm(message, { label: 'Hapus' }))) return;
+        let history = false;
         await s.api.perform(null, async () => {
-            await s.api.request(`/organization/${RESOURCES[type]}/${r.dbId || r.id}`, 'DELETE', {});
+            try {
+                await s.api.request(`/organization/${RESOURCES[type]}/${r.dbId || r.id}`, 'DELETE', {});
+            } catch (error) {
+                if (type === 'staff' && error.details?.code === 'MASTER_IN_USE') {
+                    history = true;
+                    return;
+                }
+                throw error;
+            }
             await s.refresh();
             toast(`${r.name} telah dihapus.`);
+        });
+        if (!history) return;
+        if (!r.active) return toast(`${r.name} sudah nonaktif. Riwayat penilaiannya tetap tersimpan.`);
+        if (
+            !(await confirm(
+                `${r.name} sudah memiliki riwayat penilaian, jadi tidak dapat dihapus permanen. Nonaktifkan sebagai staf yang keluar/resign? Nilai dan riwayatnya tetap ada di laporan, dan staf tidak muncul lagi di pengisian nilai berikutnya.`,
+                { label: 'Nonaktifkan' },
+            ))
+        )
+            return;
+        await s.api.perform(null, async () => {
+            await s.api.request(`/organization/${RESOURCES[type]}/${r.dbId || r.id}`, 'PATCH', { is_active: false });
+            await s.refresh();
+            toast(`${r.name} dinonaktifkan. Riwayat penilaiannya tetap tersimpan.`);
         });
     }
 
@@ -454,9 +486,10 @@ export function initStructure(c, s) {
         }
         if (event.target.closest('[data-staff-bulk]')) transfers.open();
         if (event.target.closest('[data-staff-import]')) imports.open();
-        const button = event.target.closest('[data-entity-edit],[data-entity-detail],[data-head-change],[data-staff-transfer]');
+        const button = event.target.closest('[data-entity-edit],[data-entity-detail],[data-entity-delete],[data-head-change],[data-staff-transfer]');
         if (!button) return;
-        const { entityEdit, entityDetail, headChange, staffTransfer } = button.dataset;
+        const { entityEdit, entityDetail, entityDelete, headChange, staffTransfer } = button.dataset;
+        if (entityDelete) destroy(kind, record(kind, entityDelete));
         if (entityEdit) edit(kind, entityEdit);
         if (entityDetail) details(kind, record(kind, entityDetail));
         if (headChange) heads.open(KINDS[kind].set, headChange);

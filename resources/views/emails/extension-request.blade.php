@@ -25,6 +25,6 @@
 
     <x-mail.section :top="24">
         <x-mail.button :href="$reviewUrl" label="Tinjau permintaan"/>
-        <p style="margin:12px 0 0;font-size:13px;line-height:20px;color:{{ config('mail_theme.muted') }}">Perpanjangan Kepala Unit otomatis memberi Kepala Divisi tambahan waktu persetujuan untuk unit tersebut. Tanggal tidak dapat melewati batas pengajuan periode berikutnya.</p>
+        <p style="margin:12px 0 0;font-size:13px;line-height:20px;color:{{ config('mail_theme.muted') }}">Perpanjangan Kepala Unit/Ruang otomatis memberi Kepala Divisi tambahan waktu persetujuan untuk unit tersebut. Tanggal tidak dapat melewati batas pengajuan periode berikutnya.</p>
     </x-mail.section>
 </x-mail.layout>

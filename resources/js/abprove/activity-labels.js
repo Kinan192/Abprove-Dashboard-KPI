@@ -20,7 +20,7 @@ const exact = {
     'assessment.returned': 'Mengembalikan penilaian',
     'assessment.approved': 'Menyetujui penilaian Final',
     'assessment.finalized': 'Menetapkan Final',
-    'assessment.head.final': 'Menetapkan nilai Kepala Unit',
+    'assessment.head.final': 'Menetapkan nilai Kepala Unit/Ruang',
     'assessment.resubmitted': 'Mengajukan ulang penilaian',
     'assessment.withdrawn': 'Membatalkan pengajuan',
     'template.applied': 'Menyimpan indikator KPI',

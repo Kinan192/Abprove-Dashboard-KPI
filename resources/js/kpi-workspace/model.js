@@ -1,7 +1,7 @@
 import { formulaErrors, expressionValue } from './formula-config.js';
 export const ROLES = {
     staff: 'Staf',
-    unit_head: 'Kepala Unit',
+    unit_head: 'Kepala Unit/Ruang',
 };
 export const STATUSES = {
     not_started: 'Belum Dinilai',
@@ -204,7 +204,7 @@ export const personType = (personId) => (personId.startsWith('head-') ? 'unit_he
 export function recipientMix(personIds) {
     const count = { staff: 0, unit_head: 0 };
     for (const id of personIds) count[personType(id)]++;
-    return [count.staff && `${count.staff} staf`, count.unit_head && `${count.unit_head} Kepala Unit`].filter(Boolean).join(', ') || '0 orang';
+    return [count.staff && `${count.staff} staf`, count.unit_head && `${count.unit_head} Kepala Unit/Ruang`].filter(Boolean).join(', ') || '0 orang';
 }
 export function kpiErrors(kpi) {
     const e = {};

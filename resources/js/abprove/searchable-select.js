@@ -1,13 +1,15 @@
 import { node } from './flow-dom';
 
 const instances = new WeakMap();
+/** Upper bound of listed matches; typing narrows the list. */
+const MAX_OPTIONS = 300;
 let sequence = 0;
 function create(select) {
     const label = select.closest('label');
     const wrapper = node('div', null, 'searchable-select');
     const input = node('input', null, 'field');
     const menu = node('div', null, 'searchable-select-menu card');
-    const list = node('div');
+    const list = node('div', null, 'searchable-select-list');
     const hint = node('p', null, 'searchable-select-hint text-xs text-muted');
     const id = `searchable-select-${++sequence}`;
     const required = select.required;
@@ -92,7 +94,8 @@ function create(select) {
                     .toLocaleLowerCase('id')
                     .includes(search.trim().toLocaleLowerCase('id')),
         );
-        options = matches.slice(0, 10);
+        // Every match is listed (the list shows 10 rows and scrolls); a very long list stays bounded.
+        options = matches.slice(0, MAX_OPTIONS);
         list.replaceChildren();
         options.forEach((option, index) => {
             const item = node(
@@ -114,16 +117,17 @@ function create(select) {
         });
         hint.textContent = !matches.length
             ? 'Tidak ada pilihan yang sesuai.'
-            : matches.length > 10
-              ? `10 dari ${matches.length} pilihan. Ketik lebih spesifik untuk mempersempit hasil.`
-              : `${matches.length} pilihan. Pilih hasil atau gunakan tombol panah dan Enter.`;
+            : matches.length > MAX_OPTIONS
+              ? `${MAX_OPTIONS} dari ${matches.length} pilihan. Ketik untuk mempersempit hasil.`
+              : `${matches.length} pilihan${matches.length > 10 ? ' · gulir untuk melihat semua' : ''}. Ketik untuk mencari, atau gunakan panah dan Enter.`;
         menu.hidden = false;
         if (supportsPopover) {
             const bounds = input.getBoundingClientRect();
             const below = innerHeight - bounds.bottom - 12;
             const above = bounds.top - 12;
-            const upwards = below < 240 && above > below;
-            const height = Math.max(80, Math.min(300, upwards ? above : below));
+            // Opens upwards when 10 rows and the hint (about 390px) do not fit below and there is more room above.
+            const upwards = below < 390 && above > below;
+            const height = Math.max(80, Math.min(440, upwards ? above : below));
             Object.assign(menu.style, {
                 left: bounds.left + 'px',
                 width: bounds.width + 'px',

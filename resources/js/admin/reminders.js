@@ -7,7 +7,7 @@ const STATUS_LABELS = { planned: 'direncanakan', open: 'dibuka', closed: 'ditutu
 function workload(recipient) {
     return recipient.role === 'kepala_unit'
         ? `${recipient.pending} dari ${recipient.total} staf belum diajukan · ${recipient.secondary} dikembalikan`
-        : `${recipient.secondary} menunggu persetujuan · ${recipient.pending} dari ${recipient.total} Kepala Unit belum dinilai`;
+        : `${recipient.secondary} menunggu persetujuan · ${recipient.pending} dari ${recipient.total} Kepala Unit/Ruang belum dinilai`;
 }
 
 /** "Y-m-d H:i" WIB from the server → "Sen, 24 Nov 08.00". */
@@ -89,7 +89,7 @@ export async function initReminders(config) {
         field(form, 'subject').value = `Pengingat penilaian KPI ${period}`.trim();
         field(form, 'message').value =
             field(form, 'target').value === 'division_heads_pending'
-                ? `Mohon segera meninjau dan menyetujui penilaian KPI periode ${period} serta melengkapi nilai Kepala Unit sebelum batas waktu.`
+                ? `Mohon segera meninjau dan menyetujui penilaian KPI periode ${period} serta melengkapi nilai Kepala Unit/Ruang sebelum batas waktu.`
                 : `Mohon segera melengkapi dan mengajukan penilaian KPI staf periode ${period} sebelum batas waktu pengajuan.`;
     }
 

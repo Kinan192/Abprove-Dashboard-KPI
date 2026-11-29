@@ -39,7 +39,7 @@ class KpiMasterService
             $areas = DB::table('units')->whereIn('id', $units->diff($heads->where('role_key', 'kepala_unit')->pluck('unit_id')->map(fn ($id) => (int) $id)))->pluck('name')
                 ->merge(DB::table('divisions')->whereIn('id', $divisions->diff($heads->where('role_key', 'kepala_divisi')->pluck('division_id')->map(fn ($id) => (int) $id)))->pluck('name'));
             if ($areas->isNotEmpty()) {
-                throw new BusinessRule('SETUP_INCOMPLETE', 'Lengkapi Kepala Unit/Kepala Divisi aktif untuk: '.$areas->take(10)->implode(', ').'.', 422);
+                throw new BusinessRule('SETUP_INCOMPLETE', 'Lengkapi Kepala Unit/Ruang atau Kepala Divisi aktif untuk: '.$areas->take(10)->implode(', ').'.', 422);
             }
 
             return;

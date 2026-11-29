@@ -19,7 +19,7 @@ const GUIDE = [
     '2. Jabatan, unit atau divisi yang belum ada di aplikasi: tambahkan barisnya di sheet Jabatan, Unit atau Divisi. Isi kode unik (maksimal 32 karakter tanpa spasi, misalnya UNIT-IT) dan namanya. Unit baru wajib mengisi kode_divisi dari sheet Divisi.',
     '3. Kode yang sudah ada di aplikasi tidak diubah. Kode baru dibuat otomatis saat impor, sebelum staf disimpan.',
     '4. Boleh mengimpor sheet Divisi, Unit dan Jabatan saja tanpa staf, misalnya untuk menyiapkan seluruh unit lebih dulu.',
-    '5. Divisi dan unit baru wajib punya kepala: isi akun_kepala dengan email atau NIP login akun Kepala Divisi/Kepala Unit yang dibuat Admin dan belum memimpin area lain (daftarnya di sheet Akun Kepala). Kolom akun_kepala pada baris yang sudah ada hanya informasi; penggantian kepala dilakukan lewat menu Struktur & Staf.',
+    '5. Divisi dan unit baru wajib punya kepala: isi akun_kepala dengan email atau NIP login akun Kepala Divisi atau Kepala Unit/Ruang yang dibuat Admin dan belum memimpin area lain (daftarnya di sheet Akun Kepala). Kolom akun_kepala pada baris yang sudah ada hanya informasi; penggantian kepala dilakukan lewat menu Struktur & Staf.',
     '6. Unggah file di Struktur & Staf > Impor staf. Periksa pratinjau; tidak ada data yang disimpan sampai Anda menekan Impor.',
     '7. Jangan mengubah nama sheet maupun baris judul kolom, dan gunakan teks biasa, bukan formula.',
 ];
@@ -126,7 +126,7 @@ export function initStaffImport(s) {
                     {
                         ref: `D2:D${last(units.length)}`,
                         list: `'Akun Kepala'!$A$2:$A$${heads.length + 1}`,
-                        prompt: ['Akun kepala unit', 'Wajib untuk unit baru: email atau NIP login akun Kepala Unit yang belum memimpin unit lain (lihat sheet Akun Kepala).'],
+                        prompt: ['Akun kepala unit', 'Wajib untuk unit baru: email atau NIP login akun Kepala Unit/Ruang yang belum memimpin unit lain (lihat sheet Akun Kepala).'],
                     },
                 ],
             },
@@ -153,7 +153,7 @@ export function initStaffImport(s) {
                         text(a.email),
                         text(a.name),
                         text(a.nip || null),
-                        text(a.role === 'kd' ? 'Kepala Divisi' : 'Kepala Unit'),
+                        text(a.role === 'kd' ? 'Kepala Divisi' : 'Kepala Unit/Ruang'),
                         text(area(a) || 'Belum ditunjuk'),
                     ]),
                 ],

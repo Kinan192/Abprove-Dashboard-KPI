@@ -96,7 +96,7 @@ export function initStaffTransfer(s) {
             root.append(
                 pairs([
                     ['Unit tujuan', `${target.unitName} · ${target.divisionName}`],
-                    ['Penilai (Kepala Unit)', target.headName || 'Belum ada'],
+                    ['Penilai (Kepala Unit/Ruang)', target.headName || 'Belum ada'],
                     ['Reviewer (Kepala Divisi)', target.divisionHeadName || 'Belum ada'],
                     ['Bulan efektif', monthLabel(preview.effectiveFrom)],
                 ]),

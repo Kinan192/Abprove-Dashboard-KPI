@@ -69,7 +69,7 @@ function setupPanel(old, setup, block) {
         [
             'Terapkan pola ke seluruh staf',
             r
-                ? `${r.complete} dari ${r.eligible} staf memakai pola 100%${missing ? ` · ${missing} belum` : ''}.${heads ? ` Kepala Unit ${heads.complete}/${heads.eligible} (tidak menghalangi pembukaan).` : ''}`
+                ? `${r.complete} dari ${r.eligible} staf memakai pola 100%${missing ? ` · ${missing} belum` : ''}.${heads ? ` Kepala Unit/Ruang ${heads.complete}/${heads.eligible} (tidak menghalangi pembukaan).` : ''}`
                 : 'Tersedia setelah periode disimpan.',
             ready ? 'done' : old && patterned ? 'current' : 'todo',
             setup ? setup.link('apply', 'Terapkan pola') : '',
@@ -131,7 +131,7 @@ export function periodEditor(p, old, setup = null) {
         <section class="fx-form-section">${sectionHeading(1, 'Informasi periode', 'Bulan yang dinilai, nama dan status.')}<div class="gp-form-grid">${field('month', 'Bulan yang dinilai', p.id, { type: 'month', required: true, disabled: !!old, min: `${YEAR_MIN}-01`, max: `${YEAR_MAX}-12`, help: old ? 'Bulan periode tidak dapat diubah.' : 'Boleh bulan berjalan, lampau atau mendatang.' })}${field('name', 'Nama periode', p.name, { required: true, disabled: closed, maxlength: 190 })}${statusField(p, old, closed, block)}</div></section>
         <section class="fx-form-section">${sectionHeading(2, 'Jadwal penilaian', 'Semua waktu dalam WIB.')}<div class="gp-form-grid">${[
             ['opens', 'Mulai pengisian'],
-            ['submission', 'Batas pengajuan Kepala Unit'],
+            ['submission', 'Batas pengajuan Kepala Unit/Ruang'],
             ['approval', 'Batas ACC Kepala Divisi'],
             ['closes', 'Tutup periode'],
         ]

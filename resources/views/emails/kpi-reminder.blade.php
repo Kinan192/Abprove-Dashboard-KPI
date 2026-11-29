@@ -12,7 +12,7 @@
     :heading="$isUnitHead ? 'Lengkapi penilaian KPI staf Anda' : 'Tindak lanjuti penilaian di divisi Anda'"
     :lead="e($isUnitHead
         ? 'Mohon isi dan ajukan penilaian KPI staf di unit Anda. Periksa kembali data pengukuran sebelum mengajukan.'
-        : 'Mohon tinjau pengajuan staf dari Kepala Unit dan lengkapi penilaian Kepala Unit di divisi Anda.')"
+        : 'Mohon tinjau pengajuan staf dari Kepala Unit/Ruang dan lengkapi penilaian Kepala Unit/Ruang di divisi Anda.')"
     :profile-url="$profileUrl"
     :fallback-url="$actionUrl"
     :local-link="$localLink">
@@ -38,14 +38,14 @@
         @else
             <x-mail.stats :items="[
                 ['label' => 'Menunggu persetujuan', 'value' => $secondary, 'unit' => 'pengajuan', 'note' => 'Setujui, koreksi, atau kembalikan', 'tone' => 'info'],
-                ['label' => 'Kepala Unit belum dinilai', 'value' => $pending, 'unit' => 'dari '.$total, 'note' => 'Dinilai langsung oleh Anda', 'tone' => 'neutral'],
+                ['label' => 'Kepala Unit/Ruang belum dinilai', 'value' => $pending, 'unit' => 'dari '.$total, 'note' => 'Dinilai langsung oleh Anda', 'tone' => 'neutral'],
             ]"/>
         @endif
         <p style="margin:10px 0 0;font-size:12px;line-height:18px;color:{{ config('mail_theme.faint') }}">Data per waktu pengiriman. Progres terbaru ada di aplikasi.</p>
     </x-mail.section>
 
     <x-mail.section :top="24">
-        <x-mail.button :href="$actionUrl" :label="$actionLabel" :secondary-href="$headsUrl" secondary-label="Lengkapi juga penilaian Kepala Unit"/>
+        <x-mail.button :href="$actionUrl" :label="$actionLabel" :secondary-href="$headsUrl" secondary-label="Lengkapi juga penilaian Kepala Unit/Ruang"/>
     </x-mail.section>
 
     @if (trim((string) $reminder->message) !== '')

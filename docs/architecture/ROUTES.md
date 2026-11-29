@@ -74,5 +74,6 @@ Admin (`/admin/data/...`): `accounts` (berpaginasi), `logs/{audit|login|email}` 
   - Draft dihapus otomatis saat lembar dikirim atau diajukan ulang, atau saat pengajuan disetujui, dikoreksi, dikembalikan atau dibatalkan.
 - **Semua role:** `POST notifications/read` (semua, `keys[]` tertentu, atau satu `category`), `POST profile`.
 - **Admin:** `POST/PATCH/DELETE accounts[/{id}]`, `POST reminders`, `PUT reminders/settings`, `POST profile`.
+  - Role `kepala_unit` ditampilkan sebagai "Kepala Unit/Ruang". Satu role ini dipakai untuk kepala unit maupun kepala ruang rawat inap.
 
 Selain draft pribadi di atas, tidak ada endpoint start/submit parsial/publish terpisah atau finalisasi HC. Master KPI lama (`kpi-templates` CRUD, `/hc/import`) dan CRUD periode (`/hc/cycles`) sudah dihapus; KPI dan periode dikelola lewat `kpi-workspace`.

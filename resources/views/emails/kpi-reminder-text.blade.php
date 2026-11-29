@@ -11,11 +11,11 @@ RINGKASAN TUGAS ANDA
 Staf belum diajukan: {{ $details['pending'] ?? 0 }} dari {{ $details['total'] ?? 0 }} staf
 Termasuk perlu perbaikan: {{ $details['secondary'] ?? 0 }} staf
 @else
-Mohon tinjau pengajuan penilaian staf serta lengkapi penilaian Kepala Unit dalam lingkup divisi Anda.
+Mohon tinjau pengajuan penilaian staf serta lengkapi penilaian Kepala Unit/Ruang dalam lingkup divisi Anda.
 
 RINGKASAN TUGAS ANDA
 Pengajuan menunggu persetujuan: {{ $details['secondary'] ?? 0 }}
-Kepala Unit belum dinilai: {{ $details['pending'] ?? 0 }} dari {{ $details['total'] ?? 0 }}
+Kepala Unit/Ruang belum dinilai: {{ $details['pending'] ?? 0 }} dari {{ $details['total'] ?? 0 }}
 @endif
 Ringkasan berdasarkan data saat pengingat dikirim. Lihat aplikasi untuk progres terbaru.
 
@@ -34,7 +34,7 @@ PESAN DARI ADMIN
 {{ $actionUrl }}
 @if ($headsUrl)
 
-Lengkapi juga penilaian Kepala Unit:
+Lengkapi juga penilaian Kepala Unit/Ruang:
 {{ $headsUrl }}
 @endif
 

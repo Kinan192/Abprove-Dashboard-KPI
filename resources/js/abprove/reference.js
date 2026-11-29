@@ -347,7 +347,7 @@ function report(c, s, d, link, filters, panel) {
                 node('strong', r.name, 'block font-semibold'),
                 node(
                     'small',
-                    `${r.area} · ${r.kind === 'member' ? 'Staf' : 'Kepala Unit'}`,
+                    `${r.area} · ${r.kind === 'member' ? 'Staf' : 'Kepala Unit/Ruang'}`,
                     'text-muted',
                 ),
             );
@@ -387,7 +387,7 @@ function report(c, s, d, link, filters, panel) {
     if (panel === 'results' && rank) {
         // Positions come from the server per KPI group (template + kind); they are
         // never merged into one cross-group rank, so every row names its group.
-        const kindLabel = (kind) => (kind === 'member' ? 'Staf' : 'Kepala Unit'),
+        const kindLabel = (kind) => (kind === 'member' ? 'Staf' : 'Kepala Unit/Ruang'),
             groups = [...d.rankings].sort(
                 (a, b) =>
                     String(a.area ?? '').localeCompare(String(b.area ?? ''), 'id') ||
@@ -503,7 +503,7 @@ function staffScores(s, filters, visible) {
     const renderRow = ({ p, values, average }) => {
         const tr = node('tr');
         const name = cell(null);
-        name.append(person(p, p.type === 'member' ? p.job : 'Kepala Unit'));
+        name.append(person(p, p.job));
         tr.append(name);
         visible.forEach((key, i) => {
             const score = values[i];

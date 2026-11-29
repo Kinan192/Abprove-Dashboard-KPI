@@ -71,7 +71,7 @@ class ReminderController extends Controller
                 ])->save();
                 $after = $setting->summary();
                 if ($after !== $before) {
-                    $roles = array_map(fn ($role) => ['kepala_unit' => 'Kepala Unit', 'kepala_divisi' => 'Kepala Divisi'][$role], $after['targets']);
+                    $roles = array_map(fn ($role) => ['kepala_unit' => 'Kepala Unit/Ruang', 'kepala_divisi' => 'Kepala Divisi'][$role], $after['targets']);
                     $audit->record($ctx, 'reminder_setting', $setting->id, 'reminder.auto_updated', $before, $after,
                         ($after['enabled'] ? 'Aktif' : 'Nonaktif').' · H-'.implode(', H-', $after['offsets']).' · '.$after['send_time'].' WIB · '.implode(', ', $roles));
                 }

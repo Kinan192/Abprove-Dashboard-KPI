@@ -32,7 +32,7 @@ class ScopedRecords
                 ->where('h.role_key', 'kepala_unit')->where('h.assigned_at', '<', $end)
                 ->where(fn ($q) => $q->whereNull('h.revoked_at')->orWhere('h.revoked_at', '>=', $end))
                 ->where('e.is_active', true)->where('u.is_active', true)->where('d.is_active', true)
-                ->selectRaw("e.id,e.name as full_name,e.login_nip as nip,NULL as position_id,NULL as placement_id,h.id as head_assignment_id,u.id as unit_id,d.id as division_id,u.name as unit_name,d.name as division_name,'Kepala Unit' as position_name");
+                ->selectRaw("e.id,e.name as full_name,e.login_nip as nip,NULL as position_id,NULL as placement_id,h.id as head_assignment_id,u.id as unit_id,d.id as division_id,u.name as unit_name,d.name as division_name,'Kepala Unit/Ruang' as position_name");
             if ($ctx->role === 'kepala_unit') {
                 $q->whereRaw('1=0');
             }

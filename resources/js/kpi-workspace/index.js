@@ -1,6 +1,7 @@
 import '../../css/kpi-workspace.css';
 import { $, $$, confirm, toast } from '../abprove/ui.js';
 import { paginate } from '../abprove/pagination.js';
+import { syncSearchableSelects } from '../abprove/searchable-select.js';
 import {
     clone,
     derive,
@@ -85,8 +86,9 @@ const PERIOD_SCREENS = ['periods', 'period-edit'];
 const LIST_OF = { pattern: 'patterns', holders: 'patterns', import: 'patterns', assessment: 'monitor', 'period-edit': 'periods' };
 const needsAssessments = (screen) => ['monitor', 'assessment'].includes(screen);
 const params = () => new URLSearchParams(location.search);
-const endpoint = (month, screen) =>
-    `/hc/data/kpi-workspace?${new URLSearchParams({ cycle: month || '', include_assessments: needsAssessments(screen) ? '1' : '0' })}`;
+/** Workspace document of a month: read from /hc/data/kpi-workspace, saved (PUT) to /hc/kpi-workspace. */
+const endpoint = (month, screen, base = '/hc/data/kpi-workspace') =>
+    `${base}?${new URLSearchParams({ cycle: month || '', include_assessments: needsAssessments(screen) ? '1' : '0' })}`;
 const screenOf = (c) => {
     const screen = params().get('screen');
     return SCREENS.includes(screen) ? screen : c.page === 'pengaturan' ? 'periods' : 'patterns';
@@ -199,7 +201,7 @@ function init(c, s) {
             const next = clone(data);
             result = mutate(next);
             setData(
-                await api.request(endpoint(next.selectedMonth, screen()), 'PUT', {
+                await api.request(endpoint(next.selectedMonth, screen(), '/hc/kpi-workspace'), 'PUT', {
                     revision,
                     data: documentPayload(next),
                 }),
@@ -311,6 +313,7 @@ function init(c, s) {
         host.setAttribute('aria-busy', 'false');
         root.dataset.ready = 'true';
         mountTables();
+        syncSearchableSelects(host);
         $('.top-title').textContent = PERIOD_SCREENS.includes(name) ? 'Pengaturan Periode' : 'Pola KPI & Penerapan';
         // Keeps the top bar period menu, month labels and navigation links on the same period.
         document.dispatchEvent(new CustomEvent('flow-period-selected', { detail: { key: ctx.index.month } }));
@@ -540,7 +543,7 @@ function init(c, s) {
         if (!errorFields(form, periodErrors(data, p, old))) return;
         if (p.status !== (old?.status || 'planned')) {
             const question = {
-                open: `Buka ${p.name}? Kepala Unit dan Kepala Divisi dapat mulai menilai sesuai jadwal.`,
+                open: `Buka ${p.name}? Kepala Unit/Ruang dan Kepala Divisi dapat mulai menilai sesuai jadwal.`,
                 closed: `Tutup ${p.name}? Periode yang ditutup tidak dapat dibuka ulang dan hanya dapat dibaca.`,
                 planned: `Kembalikan ${p.name} ke status Direncanakan?`,
             }[p.status];
@@ -862,7 +865,7 @@ function init(c, s) {
                 const period = data.periods.find((p) => p.id === id),
                     block = openBlock(period);
                 if (block) return toast(block, true);
-                if (!(await confirm(`Buka ${period.name}? Kepala Unit dan Kepala Divisi dapat mulai menilai sesuai jadwal.`, { label: 'Buka periode' })))
+                if (!(await confirm(`Buka ${period.name}? Kepala Unit/Ruang dan Kepala Divisi dapat mulai menilai sesuai jadwal.`, { label: 'Buka periode' })))
                     return;
                 if (await commit((next) => savePeriod(next, { ...period, status: 'open' }, period))) {
                     ctx.message = `${period.name} dibuka.`;
@@ -1210,6 +1213,8 @@ function init(c, s) {
         } else if (target.hasAttribute('data-skp-period-choice')) changeMonth(target.value).catch(fail);
         else if (target.hasAttribute('data-skp-year')) setYear(target.dataset.skpYear, target.value).catch(fail);
         else if (target.hasAttribute('data-skp-apply-pattern')) {
+            // Typing in the search box clears the native value; the chosen pattern stays until another is picked.
+            if (!target.value) return;
             // A pattern has no recipient type: the selected staff and Kepala Unit stay selected.
             ctx.applyPattern = target.value;
             ctx.message = '';

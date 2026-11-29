@@ -12,7 +12,7 @@
             <x-abprove.flow-input name="offsets" label="Jadwal (H-)" :required="true" maxlength="40" inputmode="numeric" placeholder="14, 7, 3" hint="Hari sebelum batas waktu, pisahkan koma."/>
             <x-abprove.flow-input name="send_time" label="Jam kirim (WIB)" type="time" :required="true" step="60"/>
             <fieldset class="admin-auto-targets"><legend class="label">Penerima<span class="text-danger" aria-hidden="true"> *</span></legend>
-                <label><input type="checkbox" name="targets" value="kepala_unit" class="size-4 accent-primary">Kepala Unit · batas pengajuan</label>
+                <label><input type="checkbox" name="targets" value="kepala_unit" class="size-4 accent-primary">Kepala Unit/Ruang · batas pengajuan</label>
                 <label><input type="checkbox" name="targets" value="kepala_divisi" class="size-4 accent-primary">Kepala Divisi · batas persetujuan</label>
             </fieldset>
         </div>
@@ -26,9 +26,9 @@
         <div class="admin-reminder-grid">
             <x-abprove.flow-input name="cycle_id" label="Periode penilaian" type="select" :required="true"/>
             <x-abprove.flow-input name="target" label="Penerima" type="select" :required="true">
-                <option value="unit_heads_pending">Kepala Unit yang belum selesai mengajukan</option>
+                <option value="unit_heads_pending">Kepala Unit/Ruang yang belum selesai mengajukan</option>
                 <option value="division_heads_pending">Kepala Divisi dengan persetujuan/penilaian tertunda</option>
-                <option value="all_heads">Semua Kepala Unit dan Kepala Divisi aktif</option>
+                <option value="all_heads">Semua Kepala Unit/Ruang dan Kepala Divisi aktif</option>
             </x-abprove.flow-input>
         </div>
         <x-abprove.flow-input name="subject" label="Subjek email" :required="true" maxlength="190"/>

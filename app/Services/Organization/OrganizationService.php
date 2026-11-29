@@ -93,9 +93,6 @@ class OrganizationService
             $id = DB::table($resource)->insertGetId($writeValues);
         }
         if ($isArea && (! $old || $reactivating)) {
-            if (! DB::table('positions')->where('is_active', true)->exists()) {
-                throw new BusinessRule('POSITION_REQUIRED', 'Buat jabatan sebelum struktur.', 422);
-            }
             $this->heads->assignInitial($ctx, $resource, $id, (int) $data['head_user_id'], $old ? 'Reaktivasi area' : 'Penetapan awal');
         }
         if ($isArea && ! $merged['is_active']) {
@@ -139,10 +136,12 @@ class OrganizationService
         $old = Arr::except($this->safeRow($resource, $id), ['history']);
         DB::table($resource)->where('id', $id)->lockForUpdate()->firstOrFail();
         if ($resource === 'employees') {
+            // Staff with assessments (e.g. resigned) keep their history: they are deactivated instead.
             if (DB::table('assessments')->where('employee_id', $id)->exists()) {
-                throw new BusinessRule('MASTER_IN_USE', 'Staf memiliki penilaian; gunakan Nonaktif.');
+                throw new BusinessRule('MASTER_IN_USE', 'Staf sudah memiliki riwayat penilaian sehingga tidak dapat dihapus permanen. Nonaktifkan staf agar riwayatnya tetap tersimpan.');
             }
             DB::table('employee_placements')->where('employee_id', $id)->delete();
+            DB::table('assessment_drafts')->where('subject_kind', 'member')->where('subject_id', $id)->delete();
         }
         if (in_array($resource, ['units', 'divisions'])) {
             $column = $resource === 'units' ? 'unit_id' : 'division_id';

@@ -21,7 +21,7 @@
     </section>
 
     <section class="card" aria-labelledby="ext-requests-title">
-        <div class="card-pad pb-3"><h3 class="section-title" id="ext-requests-title">Permintaan</h3><p class="mt-0.5 text-xs text-muted">Menunggu di atas · Perpanjangan Kepala Unit ikut mengundur batas persetujuan Kepala Divisi untuk unit tersebut</p></div>
+        <div class="card-pad pb-3"><h3 class="section-title" id="ext-requests-title">Permintaan</h3><p class="mt-0.5 text-xs text-muted">Menunggu di atas · Perpanjangan Kepala Unit/Ruang ikut mengundur batas persetujuan Kepala Divisi untuk unit tersebut</p></div>
         <div class="table-wrap rounded-none border-x-0 border-b-0">
             <table class="data-table">
                 <thead><tr><th>Pemohon</th><th>Area</th><th>Tenggat</th><th>Belum selesai</th><th>Alasan / catatan</th><th>Status</th><th class="text-right"><span class="sr-only">Tindakan</span></th></tr></thead>
@@ -78,7 +78,7 @@
                 <div class="dashboard-card" data-tone="lilac"><span class="dashboard-card-label">Jadi Tidak dinilai</span><strong class="dashboard-card-value" data-ext-close-none>–</strong></div>
             </div>
             <ul class="m-0 grid list-none gap-1.5 p-0 text-[13px] text-muted">
-                <li class="flex justify-between gap-3"><span>Diajukan, belum diputuskan → <strong class="font-semibold text-ink">otomatis Final</strong> dengan nilai Kepala Unit</span><strong class="text-ink" data-ext-close-auto>–</strong></li>
+                <li class="flex justify-between gap-3"><span>Diajukan, belum diputuskan → <strong class="font-semibold text-ink">otomatis Final</strong> dengan nilai Kepala Unit/Ruang</span><strong class="text-ink" data-ext-close-auto>–</strong></li>
                 <li class="flex justify-between gap-3"><span>Dikembalikan, belum diperbaiki → Tidak dinilai</span><strong class="text-ink" data-ext-close-returned>–</strong></li>
                 <li class="flex justify-between gap-3"><span>Belum diisi → Tidak dinilai</span><strong class="text-ink" data-ext-close-empty>–</strong></li>
             </ul>

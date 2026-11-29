@@ -111,7 +111,7 @@ class HeadAssignmentService
     {
         $op = $d['operation'];
         ['column' => $column, 'role' => $role, 'label' => $label] = OrganizationRules::AREAS[$d['area']];
-        $roleLabel = $role === 'kepala_unit' ? 'Kepala Unit' : 'Kepala Divisi';
+        $roleLabel = $role === 'kepala_unit' ? 'Kepala Unit/Ruang' : 'Kepala Divisi';
         $source = (int) $d['area_id'];
         $target = isset($d['target_area_id']) ? (int) $d['target_area_id'] : null;
         $pair = in_array($op, ['move', 'swap'], true);

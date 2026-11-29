@@ -8,7 +8,7 @@
     :heading="$approved ? 'Perpanjangan disetujui' : 'Perpanjangan tidak disetujui'"
     :lead="e($approved
         ? 'Anda mendapat tambahan waktu untuk menyelesaikan penilaian di area Anda. Selesaikan sebelum tenggat baru berikut.'
-        : ($roleLabel === 'Kepala Divisi' ? 'Super HC tidak menyetujui permintaan perpanjangan Anda. Saat periode ditutup, pengajuan staf difinalkan otomatis dengan nilai Kepala Unit dan Kepala Unit yang belum dinilai ditandai Tidak dinilai.' : 'Super HC tidak menyetujui permintaan perpanjangan Anda. Penilaian yang belum selesai akan ditandai Tidak dinilai saat periode ditutup.'))"
+        : ($roleLabel === 'Kepala Divisi' ? 'Super HC tidak menyetujui permintaan perpanjangan Anda. Saat periode ditutup, pengajuan staf difinalkan otomatis dengan nilai Kepala Unit/Ruang dan Kepala Unit/Ruang yang belum dinilai ditandai Tidak dinilai.' : 'Super HC tidak menyetujui permintaan perpanjangan Anda. Penilaian yang belum selesai akan ditandai Tidak dinilai saat periode ditutup.'))"
     :profile-url="$profileUrl"
     :fallback-url="$actionUrl"
     :local-link="$localLink">
@@ -26,6 +26,6 @@
     <x-mail.section :top="24"><x-mail.quote :label="'Catatan dari '.$decidedBy">{{ $note }}</x-mail.quote></x-mail.section>
 
     @if ($approved)
-    <x-mail.section :top="24"><x-mail.button :href="$actionUrl" :label="$roleLabel === 'Kepala Unit' ? 'Lanjutkan penilaian staf' : 'Buka persetujuan'"/></x-mail.section>
+    <x-mail.section :top="24"><x-mail.button :href="$actionUrl" :label="($unitHead ?? false) ? 'Lanjutkan penilaian staf' : 'Buka persetujuan'"/></x-mail.section>
     @endif
 </x-mail.layout>

@@ -12,20 +12,27 @@ body[data-app-shell] [data-searchable-native] {
     @apply absolute w-px h-px min-h-0 p-0 -m-px [clip-path:inset(50%)] overflow-hidden;
 }
 .searchable-select-menu {
-    @apply absolute top-[calc(100%_+_4px)] inset-x-0 z-60 max-h-[min(300px,40vh)] overflow-y-auto p-1 rounded-control shadow-[0_16px_40px_-16px_rgb(15_30_38_/_0.3)];
+    @apply absolute top-[calc(100%_+_4px)] inset-x-0 z-60 max-h-[min(440px,60vh)] overflow-hidden p-1 rounded-control shadow-[0_16px_40px_-16px_rgb(15_30_38_/_0.3)];
+}
+/* The option list shows 10 rows and scrolls; the hint stays visible below it. */
+.searchable-select-menu:not([hidden]) {
+    @apply flex flex-col;
+}
+.searchable-select-list {
+    @apply min-h-0 max-h-[calc(10*33px)] shrink overflow-y-auto overscroll-contain;
 }
 .searchable-select-menu[popover] {
     @apply fixed inset-auto m-0;
 }
 .searchable-select-option {
-    @apply py-[9px] px-2.5 rounded-lg text-[13px] cursor-pointer wrap-anywhere;
+    @apply py-[7px] px-2.5 rounded-lg text-[13px] leading-[19px] cursor-pointer wrap-anywhere;
 }
 .searchable-select-option:hover,
 .searchable-select-option.active {
     @apply bg-subtle text-ink;
 }
 .searchable-select-hint {
-    @apply py-2.5 px-3 border-t border-t-line;
+    @apply shrink-0 py-2.5 px-3 border-t border-t-line;
 }
 body[data-app-shell] [data-flow-organization] .org-table td.empty {
     @apply text-center align-middle h-40;

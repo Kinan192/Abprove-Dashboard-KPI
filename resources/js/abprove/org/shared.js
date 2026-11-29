@@ -7,7 +7,7 @@ export { when, monthLabel };
 export const MAX_BATCH = 500;
 
 export const AREAS = {
-    units: { kind: 'unit', label: 'Unit', role: 'ku', roleLabel: 'Kepala Unit' },
+    units: { kind: 'unit', label: 'Unit', role: 'ku', roleLabel: 'Kepala Unit/Ruang' },
     divisions: { kind: 'division', label: 'Divisi', role: 'kd', roleLabel: 'Kepala Divisi' },
 };
 
@@ -51,7 +51,7 @@ export function freeHeads(s, role) {
 }
 
 export function headHint(role, count) {
-    const label = role === 'ku' ? 'Kepala Unit' : 'Kepala Divisi';
+    const label = role === 'ku' ? 'Kepala Unit/Ruang' : 'Kepala Divisi';
     return count
         ? `${count} akun ${label} aktif belum memimpin area. Akun dibuat oleh Admin.`
         : `Belum ada akun ${label} aktif yang tersedia. Minta Admin membuat atau mengaktifkan akun.`;

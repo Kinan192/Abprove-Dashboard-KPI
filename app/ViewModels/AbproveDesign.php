@@ -14,7 +14,7 @@ class AbproveDesign
 
     public int $month;
 
-    public const ROLE_NAMES = ['ku' => 'Kepala Unit', 'kd' => 'Kepala Divisi', 'hc' => 'Super HC', 'adm' => 'Admin'];
+    public const ROLE_NAMES = ['ku' => 'Kepala Unit/Ruang', 'kd' => 'Kepala Divisi', 'hc' => 'Super HC', 'adm' => 'Admin'];
 
     /** Backend role key to presentation role key. */
     public const ROLE_KEYS = ['kepala_unit' => 'ku', 'kepala_divisi' => 'kd', 'super_hc' => 'hc', 'admin' => 'adm'];
@@ -86,7 +86,7 @@ class AbproveDesign
         return match ($this->page) {
             'nilai' => 'Isi nilai', 'pengajuan' => 'Pengajuan', 'riwayat' => 'Riwayat penilaian',
             'kpi' => ['ku' => 'KPI unit', 'kd' => 'KPI divisi', 'hc' => 'Master KPI'][$this->role],
-            'persetujuan' => 'Persetujuan', 'nilai-kepala' => 'Nilai Kepala Unit', 'dashboard' => $this->role === 'kd' ? 'Dashboard divisi' : 'Dashboard',
+            'persetujuan' => 'Persetujuan', 'nilai-kepala' => 'Nilai Kepala Unit/Ruang', 'dashboard' => $this->role === 'kd' ? 'Dashboard divisi' : 'Dashboard',
             'tim' => $this->role === 'ku' ? 'Anggota Unit' : 'Tim Divisi',
             'rekap' => 'Rekap penilaian', 'karyawan','struktur','jabatan' => 'Struktur & Staf', 'akun' => 'Akun pengguna',
             'log' => 'Log sistem', 'pengingat' => 'Pengingat email',
@@ -126,7 +126,7 @@ class AbproveDesign
     {
         $menu = match ($this->role) {
             'ku' => [['dashboard', 'Dashboard', 'chart', 'Ringkasan'], ['nilai', 'Isi nilai', 'edit', 'Penilaian'], ['pengajuan', 'Pengajuan', 'inbox', 'Penilaian'], ['riwayat', 'Riwayat', 'clock', 'Penilaian'], ['kpi', 'KPI Unit', 'table', 'Unit'], ['tim', 'Anggota Unit', 'users', 'Unit']],
-            'kd' => [['dashboard', 'Dashboard divisi', 'chart', 'Ringkasan'], ['persetujuan', 'Persetujuan', 'check', 'Penilaian'], ['nilai-kepala', 'Nilai Kepala Unit', 'clipboard', 'Penilaian'], ['kpi', 'KPI Divisi', 'table', 'Divisi'], ['tim', 'Tim Divisi', 'users', 'Divisi']],
+            'kd' => [['dashboard', 'Dashboard divisi', 'chart', 'Ringkasan'], ['persetujuan', 'Persetujuan', 'check', 'Penilaian'], ['nilai-kepala', 'Nilai Kepala Unit/Ruang', 'clipboard', 'Penilaian'], ['kpi', 'KPI Divisi', 'table', 'Divisi'], ['tim', 'Tim Divisi', 'users', 'Divisi']],
             'hc' => [['dashboard', 'Dashboard', 'chart', 'Ringkasan'], ['rekap', 'Rekap Penilaian', 'check', 'Penilaian'], ['perpanjangan', 'Perpanjangan', 'calendar', 'Penilaian'], ['struktur', 'Struktur & Staf', 'users', 'Master data'], ['kpi', 'KPI & Periode', 'table', 'Master data'], ['aktivitas', 'Riwayat Aktivitas', 'clock', 'Sistem']],
             'adm' => [['akun', 'Akun Pengguna', 'users', 'Administrasi'], ['log', 'Log Sistem', 'clock', 'Sistem'], ['pengingat', 'Pengingat Email', 'bell', 'Sistem']],
         };

@@ -3,7 +3,7 @@
 @php($roles = \App\Services\Admin\AccountService::ROLE_LABELS)
 <div class="page-content page-stack admin-page" data-admin-accounts>
     <div class="toolbar">
-        <div class="compact-heading"><h2 class="lead">Akun pengguna</h2><p class="mt-2 text-sm text-muted">Akun login Super HC, Kepala Divisi, Kepala Unit dan Admin. Kepala Divisi/Unit dapat masuk setelah ditunjuk Super HC sebagai kepala area.</p></div>
+        <div class="compact-heading"><h2 class="lead">Akun pengguna</h2><p class="mt-2 text-sm text-muted">Akun login Super HC, Kepala Divisi, Kepala Unit/Ruang dan Admin. Kepala Divisi/Unit dapat masuk setelah ditunjuk Super HC sebagai kepala area.</p></div>
         <button class="btn btn-primary" type="button" data-account-new><x-abprove.icon name="plus"/>Tambah akun</button>
     </div>
     <section class="card table-card admin-card">

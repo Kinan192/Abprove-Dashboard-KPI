@@ -14,7 +14,7 @@
     <x-mail.section :top="20"><x-mail.recipient :name="$recipientName" :role="$roleLabel" :area="$area"/></x-mail.section>
 
     <x-mail.section :top="12">
-        <x-mail.callout tone="danger" :label="$isUnitHead ? 'Batas pengajuan' : 'Batas persetujuan'" :value="$dueLabel" badge="Lewat">@if ($isUnitHead)Tanpa perpanjangan, penilaian yang belum selesai akan ditandai <strong>Tidak dinilai</strong> saat periode ditutup ({{ $closesLabel }}) dan tidak masuk perhitungan rerata.@else Tanpa perpanjangan, saat periode ditutup ({{ $closesLabel }}) pengajuan staf difinalkan otomatis dengan nilai Kepala Unit, dan Kepala Unit yang belum dinilai ditandai <strong>Tidak dinilai</strong>.@endif</x-mail.callout>
+        <x-mail.callout tone="danger" :label="$isUnitHead ? 'Batas pengajuan' : 'Batas persetujuan'" :value="$dueLabel" badge="Lewat">@if ($isUnitHead)Tanpa perpanjangan, penilaian yang belum selesai akan ditandai <strong>Tidak dinilai</strong> saat periode ditutup ({{ $closesLabel }}) dan tidak masuk perhitungan rerata.@else Tanpa perpanjangan, saat periode ditutup ({{ $closesLabel }}) pengajuan staf difinalkan otomatis dengan nilai Kepala Unit/Ruang, dan Kepala Unit/Ruang yang belum dinilai ditandai <strong>Tidak dinilai</strong>.@endif</x-mail.callout>
     </x-mail.section>
 
     <x-mail.section label="Belum selesai"><x-mail.stats :items="$stats"/></x-mail.section>

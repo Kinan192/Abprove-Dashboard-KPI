@@ -40,7 +40,7 @@
     @unless($vm->isAdmin())
     <button class="icon-button topbar-icon relative" type="button" data-dialog-open="notification-dialog" aria-label="Buka notifikasi"><x-abprove.icon name="bell"/><span class="notification-badge" data-notification-count hidden>0</span></button>
     @endunless
-    <button class="account-button" type="button" data-dialog-open="account-dialog" aria-label="Buka menu akun"><span class="avatar">{{ \App\ViewModels\AbproveDesign::initials($vm->actor['nama']) }}</span><span class="profile-copy"><strong class="block" data-profile-name>{{ $vm->actor['nama'] }}</strong><span class="block">{{ \App\ViewModels\AbproveDesign::ROLE_NAMES[$vm->role] }}</span></span><x-abprove.icon name="chevron"/></button>
+    <button class="account-button" type="button" data-dialog-open="account-dialog" aria-label="Buka menu akun"><span class="avatar">{{ \App\ViewModels\AbproveDesign::initials($vm->actor['nama']) }}</span><span class="profile-copy"><strong class="block" data-profile-name>{{ $vm->actor['nama'] }}</strong><span class="block">{{ $vm->actor['short'] }}</span></span><x-abprove.icon name="chevron"/></button>
 </header>
 <main id="main-content" tabindex="-1" class="min-w-0">
 @yield('content')</main>

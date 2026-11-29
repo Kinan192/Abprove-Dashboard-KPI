@@ -207,7 +207,7 @@ export function createFlowStore(c) {
                     name: a?.name || 'Akun tidak aktif',
                     nip: a?.nip || '-',
                     type: 'unit_head',
-                    job: 'Kepala Unit',
+                    job: 'Kepala Unit/Ruang',
                     unitName: u?.name || '-',
                     divisionName: division(h.divisionId)?.name || '-',
                     ...(assessment(h.id, key).identity || {}),

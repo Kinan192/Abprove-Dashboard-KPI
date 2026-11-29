@@ -7,7 +7,7 @@ import { toast } from './ui';
  * /hc/data/extensions; every decision is a mutation followed by a reload of the overview.
  */
 const ROLE = {
-    kepala_unit: 'Kepala Unit',
+    kepala_unit: 'Kepala Unit/Ruang',
     kepala_divisi: 'Kepala Divisi',
     all: 'Semua',
 };
@@ -257,10 +257,10 @@ export function initExtensions(c, s) {
                 : 'Beri perpanjangan';
         $('[data-ext-due-label]').textContent =
             next.role === 'all'
-                ? 'Batas pengajuan baru (semua Kepala Unit)'
+                ? 'Batas pengajuan baru (semua Kepala Unit/Ruang)'
                 : division
                   ? 'Batas persetujuan baru'
-                  : 'Tenggat baru Kepala Unit';
+                  : 'Tenggat baru Kepala Unit/Ruang';
         $('[data-ext-due-help]').textContent =
             `Paling lambat ${full(max)} (batas periode berikutnya).`;
         $('[data-ext-approval-wrap]').hidden = division;
@@ -413,7 +413,7 @@ export function initExtensions(c, s) {
                 `${r.requester} · ${r.area} · diminta s.d. ${full(r.requestedDue)}`;
             $('[data-ext-reject-impact]').textContent =
                 r.role === 'kepala_divisi'
-                    ? 'Saat periode ditutup, pengajuan staf di divisi ini difinalkan otomatis dengan nilai Kepala Unit dan Kepala Unit yang belum dinilai ditandai Tidak dinilai.'
+                    ? 'Saat periode ditutup, pengajuan staf di divisi ini difinalkan otomatis dengan nilai Kepala Unit/Ruang dan Kepala Unit/Ruang yang belum dinilai ditandai Tidak dinilai.'
                     : `${workText(r.role, r.work)} di area ini akan ditandai Tidak dinilai saat periode ditutup.`;
             $('[data-ext-reject-note]').value = '';
             $('[data-ext-reject-error]').hidden = true;
@@ -444,7 +444,7 @@ export function initExtensions(c, s) {
                 role: 'all',
                 currentDue: view.cycle.submission,
                 facts: [
-                    ['Cakupan', 'Semua Kepala Unit dan Kepala Divisi'],
+                    ['Cakupan', 'Semua Kepala Unit/Ruang dan Kepala Divisi'],
                     ['Batas pengajuan saat ini', full(view.cycle.submission)],
                     ['Batas persetujuan saat ini', full(view.cycle.approval)],
                 ],

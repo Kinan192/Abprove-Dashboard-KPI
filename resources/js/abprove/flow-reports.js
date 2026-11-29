@@ -35,7 +35,7 @@ const PERIOD_PART_LABEL = {
     quarter: 'Triwulan',
     semester: 'Semester',
 };
-const KIND_LABEL = { member: 'Staf', unit_head: 'Kepala Unit' };
+const KIND_LABEL = { member: 'Staf', unit_head: 'Kepala Unit/Ruang' };
 const EXPORT_STATUS = {
     final: ['Final', 'Disetujui Kepala Divisi; nilai berlaku.'],
     submitted: ['Diajukan', 'Usulan menunggu persetujuan; nilai belum berlaku.'],
@@ -153,7 +153,7 @@ function periodWorkbook(d, XL, actorName) {
         unitText =
             d.scope.unit?.name ||
             (d.scope.division ? 'Semua unit dalam divisi' : 'Semua unit'),
-        kindText = KIND_LABEL[d.scope.kind] || 'Staf & Kepala Unit',
+        kindText = KIND_LABEL[d.scope.kind] || 'Staf & Kepala Unit/Ruang',
         scopeText = `${divisionText} · ${unitText} · ${kindText}`;
     const intro = (title) => [
         [{ v: title, s: ST.title }],
@@ -449,7 +449,7 @@ export function initFlowReports(c, s, a, link) {
                 node('h3', unit.name, 'section-title'),
                 node(
                     'p',
-                    `Kepala Unit: ${s.account(unit.headId)?.name || 'Belum ditetapkan'} · Divisi: ${s.division(unit.divisionId)?.name || '-'} · ${members.length} staf`,
+                    `Kepala Unit/Ruang: ${s.account(unit.headId)?.name || 'Belum ditetapkan'} · Divisi: ${s.division(unit.divisionId)?.name || '-'} · ${members.length} staf`,
                     'mt-0.5 text-xs text-muted',
                 ),
             );
@@ -580,7 +580,7 @@ export function initFlowReports(c, s, a, link) {
                         : 'rekap',
                 { person: n.personId },
             ),
-            who = head ? `Kepala Unit · ${n.detail}` : n.detail;
+            who = head ? `Kepala Unit/Ruang · ${n.detail}` : n.detail;
         if (n.status === 'returned')
             return c.role === 'ku'
                 ? {
@@ -588,7 +588,7 @@ export function initFlowReports(c, s, a, link) {
                       detail: 'Perbaiki sesuai catatan Kepala Divisi, lalu ajukan ulang.',
                       href,
                   }
-                : { title: `${n.name} dikembalikan ke Kepala Unit`, detail: who, href };
+                : { title: `${n.name} dikembalikan ke Kepala Unit/Ruang`, detail: who, href };
         if (n.status === 'submitted')
             return c.role === 'kd'
                 ? { title: `${n.name} menunggu persetujuan Anda`, detail: who, href }
@@ -630,9 +630,9 @@ export function initFlowReports(c, s, a, link) {
     function groupRow(g) {
         const head = g.kind === 'unit_head',
             label = {
-                not_started: `${g.total} ${head ? 'Kepala Unit' : 'staf'} belum dinilai`,
+                not_started: `${g.total} ${head ? 'Kepala Unit/Ruang' : 'staf'} belum dinilai`,
                 submitted: `${g.total} penilaian menunggu persetujuan Kepala Divisi`,
-                returned: `${g.total} penilaian dikembalikan ke Kepala Unit`,
+                returned: `${g.total} penilaian dikembalikan ke Kepala Unit/Ruang`,
             }[g.status],
             href =
                 g.category === 'reminder'
@@ -883,7 +883,7 @@ export function initFlowReports(c, s, a, link) {
                 ],
                 ...rows.map((p) => [
                     p.name,
-                    p.type === 'member' ? 'Staf' : 'Kepala Unit',
+                    p.type === 'member' ? 'Staf' : p.job,
                     p.unitName,
                     p.divisionName,
                     labelCycle(s.cycleKey),
@@ -1027,7 +1027,7 @@ export function initFlowReports(c, s, a, link) {
             unit.value
                 ? unit.selectedOptions[0].textContent
                 : unit.options[0].textContent,
-            KIND_LABEL[field('kind').value] || 'Staf & Kepala Unit',
+            KIND_LABEL[field('kind').value] || 'Staf & Kepala Unit/Ruang',
             field('status').value === 'final'
                 ? 'Final saja'
                 : 'Semua status',

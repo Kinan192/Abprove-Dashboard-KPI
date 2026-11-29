@@ -614,7 +614,7 @@ class IntegratedKpiWorkspace
             foreach ($assigned as $personId => $patternId) {
                 if (! isset($people[$personId])) {
                     if (($old[$personId] ?? null) !== $patternId) {
-                        throw new BusinessRule('PATTERN_NOT_ELIGIBLE', $personId.' tidak aktif sebagai staf atau Kepala Unit pada '.$this->label($month).'; pola “'.$patterns[$patternId]['name'].'” tidak dapat diterapkan.', 422);
+                        throw new BusinessRule('PATTERN_NOT_ELIGIBLE', $personId.' tidak aktif sebagai staf atau Kepala Unit/Ruang pada '.$this->label($month).'; pola “'.$patterns[$patternId]['name'].'” tidak dapat diterapkan.', 422);
                     }
                     $kept[] = ['periodId' => $month, 'personId' => $personId, 'patternId' => $patternId];
 

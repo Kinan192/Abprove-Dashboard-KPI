@@ -39,7 +39,7 @@ const ROLES = {
     kd: {
         deadline: 'approval',
         tasksEmpty:
-            'Tidak ada pengajuan menunggu dan seluruh Kepala Unit sudah dinilai.',
+            'Tidak ada pengajuan menunggu dan seluruh Kepala Unit/Ruang sudah dinilai.',
         report: (link, extra = {}) =>
             link('dashboard', { detail: 'laporan', ...extra }),
     },
@@ -280,12 +280,12 @@ function openWork(state) {
             parts = [
                 waiting &&
                     `${fmt(waiting)} pengajuan staf menunggu persetujuan Anda`,
-                heads && `${fmt(heads)} Kepala Unit belum dinilai`,
+                heads && `${fmt(heads)} Kepala Unit/Ruang belum dinilai`,
             ].filter(Boolean);
         return parts.length
             ? {
                   text: parts.join(' · '),
-                  action: waiting ? 'Buka persetujuan' : 'Nilai Kepala Unit',
+                  action: waiting ? 'Buka persetujuan' : 'Nilai Kepala Unit/Ruang',
                   href: waiting
                       ? link('persetujuan', { status: 'Diajukan' })
                       : link('nilai-kepala'),
@@ -378,7 +378,7 @@ function alertBanner(state) {
             node(
                 'span',
                 c.role === 'kd'
-                    ? 'Tanpa perpanjangan, saat periode ditutup pengajuan staf difinalkan otomatis dengan nilai Kepala Unit dan Kepala Unit yang belum dinilai ditandai Tidak dinilai.'
+                    ? 'Tanpa perpanjangan, saat periode ditutup pengajuan staf difinalkan otomatis dengan nilai Kepala Unit/Ruang dan Kepala Unit/Ruang yang belum dinilai ditandai Tidak dinilai.'
                     : 'Tanpa perpanjangan, penilaian ini ditandai Tidak dinilai saat periode ditutup.',
             ),
         );
@@ -435,7 +435,7 @@ function extensionDialog(state, reload) {
     $('[data-extension-work]', dialog).textContent =
         c.role === 'ku'
             ? `${fmt(m.not_started)} belum diisi · ${fmt(m.returned)} dikembalikan`
-            : `${fmt(m.kinds?.member?.submitted)} menunggu persetujuan · ${fmt(m.kinds?.unit_head?.not_started)} Kepala Unit belum dinilai`;
+            : `${fmt(m.kinds?.member?.submitted)} menunggu persetujuan · ${fmt(m.kinds?.unit_head?.not_started)} Kepala Unit/Ruang belum dinilai`;
     $('[data-extension-max]', dialog).textContent =
         `Paling lambat ${dateTime(new Date(wib(x.max)).toISOString())} WIB (batas periode berikutnya).`;
     input.min = local(Date.now());
@@ -672,17 +672,17 @@ function cards(state) {
                 label: 'Menunggu persetujuan',
                 icon: 'waiting',
                 value: fmt(member?.submitted),
-                hint: 'Pengajuan staf dari Kepala Unit',
+                hint: 'Pengajuan staf dari Kepala Unit/Ruang',
                 href: link('persetujuan', { status: 'Diajukan' }),
                 attention: attention(member?.submitted),
             },
             {
-                label: 'Kepala Unit belum dinilai',
+                label: 'Kepala Unit/Ruang belum dinilai',
                 icon: 'heads',
                 value: fmt(heads?.not_started),
                 hint: heads
-                    ? `dari ${heads.total} Kepala Unit`
-                    : 'Tidak ada Kepala Unit',
+                    ? `dari ${heads.total} Kepala Unit/Ruang`
+                    : 'Tidak ada Kepala Unit/Ruang',
                 href: link('nilai-kepala'),
                 attention: attention(heads?.not_started),
             },
@@ -690,7 +690,7 @@ function cards(state) {
                 label: 'Dikembalikan',
                 icon: 'returned',
                 value: fmt(m.returned),
-                hint: 'Menunggu perbaikan Kepala Unit',
+                hint: 'Menunggu perbaikan Kepala Unit/Ruang',
                 href: link('persetujuan', { status: 'Dikembalikan' }),
             },
         );
@@ -700,7 +700,7 @@ function cards(state) {
                 label: 'Menunggu Kepala Divisi',
                 icon: 'waiting',
                 value: fmt(m.submitted),
-                hint: 'Diajukan Kepala Unit',
+                hint: 'Diajukan Kepala Unit/Ruang',
                 href: link('rekap', { status: 'Diajukan' }),
             },
             {

@@ -4,8 +4,8 @@
 $ku = $vm->role === 'ku';
 $copy = [
     'ku' => ['scope' => 'Staf dalam unit Anda', 'agenda' => ['nilai', 'Isi nilai staf'], 'report' => 'riwayat'],
-    'kd' => ['scope' => 'Staf dan Kepala Unit dalam divisi Anda', 'tasks' => 'Tugas prioritas', 'tasksHint' => 'Kepala Unit yang belum dinilai, lalu pengajuan staf terlama.', 'tasksAll' => 'persetujuan', 'agenda' => ['persetujuan', 'Buka persetujuan'], 'table' => 'Progres per unit', 'tableHint' => 'Unit paling belum tuntas di urutan teratas.', 'report' => 'dashboard'],
-    'hc' => ['scope' => 'Seluruh staf dan Kepala Unit', 'tasks' => 'Divisi perlu dipantau', 'tasksHint' => 'Divisi dengan penilaian belum Final terbanyak.', 'tasksAll' => 'rekap', 'agenda' => ['pengaturan', 'Kelola periode'], 'table' => 'Progres per divisi', 'tableHint' => 'Buka divisi untuk melihat unit di dalamnya.', 'report' => 'dashboard'],
+    'kd' => ['scope' => 'Staf dan Kepala Unit/Ruang dalam divisi Anda', 'tasks' => 'Tugas prioritas', 'tasksHint' => 'Kepala Unit/Ruang yang belum dinilai, lalu pengajuan staf terlama.', 'tasksAll' => 'persetujuan', 'agenda' => ['persetujuan', 'Buka persetujuan'], 'table' => 'Progres per unit', 'tableHint' => 'Unit paling belum tuntas di urutan teratas.', 'report' => 'dashboard'],
+    'hc' => ['scope' => 'Seluruh staf dan Kepala Unit/Ruang', 'tasks' => 'Divisi perlu dipantau', 'tasksHint' => 'Divisi dengan penilaian belum Final terbanyak.', 'tasksAll' => 'rekap', 'agenda' => ['pengaturan', 'Kelola periode'], 'table' => 'Progres per divisi', 'tableHint' => 'Buka divisi untuk melihat unit di dalamnya.', 'report' => 'dashboard'],
 ][$vm->role];
 $insights = ['tasks' => 'Prioritas', 'indicators' => 'KPI'] + ($vm->role === 'hc' ? ['activities' => 'Aktivitas'] : []);
 /* Panels in reading order; role-dashboard.css places them on explicit grid rows.

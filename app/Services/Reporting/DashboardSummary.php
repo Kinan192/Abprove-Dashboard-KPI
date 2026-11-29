@@ -120,8 +120,8 @@ class DashboardSummary
 
         return ['id' => $cycle->id, 'month' => substr($cycle->assessment_month, 0, 7), 'status' => $cycle->status, 'schedule' => [
             ['key' => 'opens', 'label' => 'Mulai pengisian', 'at' => $at($cycle->opens_at)],
-            ['key' => 'submission', 'label' => 'Batas pengajuan Kepala Unit', 'at' => $at($cycle->submission_due_at)],
-            ['key' => 'approval', 'label' => 'Batas persetujuan & nilai Kepala Unit', 'at' => $at($cycle->approval_due_at)],
+            ['key' => 'submission', 'label' => 'Batas pengajuan Kepala Unit/Ruang', 'at' => $at($cycle->submission_due_at)],
+            ['key' => 'approval', 'label' => 'Batas persetujuan & nilai Kepala Unit/Ruang', 'at' => $at($cycle->approval_due_at)],
             ['key' => 'closes', 'label' => 'Penutupan periode', 'at' => $at($cycle->closes_at)],
         ]];
     }

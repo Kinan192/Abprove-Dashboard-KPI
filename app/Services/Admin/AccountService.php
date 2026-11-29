@@ -15,7 +15,7 @@ class AccountService
 {
     public const ROLES = ['admin', 'super_hc', 'kepala_divisi', 'kepala_unit'];
 
-    public const ROLE_LABELS = ['super_hc' => 'Super HC', 'kepala_divisi' => 'Kepala Divisi', 'kepala_unit' => 'Kepala Unit', 'admin' => 'Admin'];
+    public const ROLE_LABELS = ['super_hc' => 'Super HC', 'kepala_divisi' => 'Kepala Divisi', 'kepala_unit' => 'Kepala Unit/Ruang', 'admin' => 'Admin'];
 
     /** Roles whose access needs no division/unit, so the assignment follows the account. */
     private const GLOBAL_ROLES = ['admin', 'super_hc'];
