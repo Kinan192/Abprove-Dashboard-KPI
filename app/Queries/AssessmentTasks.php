@@ -3,14 +3,24 @@
 namespace App\Queries;
 
 use App\Services\IdentityAccess\AccessContext;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
-/** Notification tasks and navigation counts of one cycle, computed in SQL. */
+/**
+ * Notifications and navigation counts of one cycle, computed in SQL. Every row has a category:
+ *  - action   : needs this account's decision or attention now (returned sheet for the unit head, submission
+ *               waiting for the division head, extension request for Super HC, extension decision or granted
+ *               extension for the unit/division head). Shown one by one and counted on the bell.
+ *  - reminder : this account's own scoring not started yet. Shown as one line per group, one bell count per group.
+ *  - monitor  : Super HC overview of the organisation's progress. Shown as group totals, never on the bell.
+ */
 class AssessmentTasks
 {
+    public const FILTERS = ['all', 'unread', 'action', 'reminder', 'monitor'];
+
     public function __construct(private ScopedRecords $records) {}
 
     /** The cycle row the task queries work on (id and month); null when it does not exist. */
@@ -19,28 +29,49 @@ class AssessmentTasks
         return DB::table('assessment_cycles')->select('id', 'assessment_month')->where('id', $id)->first();
     }
 
-    /** Page of tasks ordered returned, submitted, not started; read flags hydrated only for the page. */
-    public function page(AccessContext $ctx, object $cycle, int $perPage, int $page = 1): LengthAwarePaginator
+    /** Page of notifications, newest first within action, reminder, monitor; read flags hydrated only for the page. */
+    public function page(AccessContext $ctx, object $cycle, int $perPage, int $page = 1, string $filter = 'all'): LengthAwarePaginator
     {
-        $paginator = $this->ordered($ctx, $cycle)->paginate($perPage, ['*'], 'page', $page);
+        $q = $this->ordered($ctx, $cycle);
+        if ($filter === 'unread') {
+            $q->whereNotIn('notification_key', $this->readKeys($ctx, $cycle));
+        } elseif ($filter !== 'all') {
+            $q->where('category', $filter);
+        }
+        $paginator = $q->paginate($perPage, ['*'], 'page', $page);
         $paginator->setCollection($this->present($ctx, $cycle, $paginator->getCollection()));
 
         return $paginator;
     }
 
-    /** Preview for the shell: first tasks, total and unread count. */
+    /**
+     * Bell and popup: the newest action items, totals per category/status/kind (with unread counts) and the bell
+     * count (unread action items plus one per reminder group with something unread).
+     */
     public function summary(AccessContext $ctx, object $cycle, int $limit): array
     {
-        $rows = $this->ordered($ctx, $cycle)->limit($limit)->get();
-        $total = $rows->count() < $limit ? $rows->count() : DB::query()->fromSub($this->query($ctx, $cycle), 't')->count();
+        $groups = DB::query()->fromSub($this->query($ctx, $cycle), 't')
+            ->leftJoinSub($this->readKeys($ctx, $cycle), 'r', 'r.notification_key', '=', 't.notification_key')
+            ->selectRaw('t.category, t.status, t.kind, COUNT(*) as total, SUM(r.notification_key IS NULL) as unread')
+            ->groupBy('t.category', 't.status', 't.kind')->get()
+            ->map(fn ($g) => ['category' => $g->category, 'status' => $g->status, 'kind' => $g->kind, 'total' => (int) $g->total, 'unread' => (int) $g->unread]);
+        $action = $groups->where('category', 'action');
+        $items = $action->sum('total') ? $this->ordered($ctx, $cycle)->where('category', 'action')->limit($limit)->get() : collect();
 
-        return ['items' => $this->present($ctx, $cycle, $rows)->all(), 'total' => $total, 'unread' => $total - $this->readCount($ctx, $cycle)];
+        return [
+            'items' => $this->present($ctx, $cycle, $items)->all(),
+            'groups' => $groups->values()->all(),
+            'total' => $groups->sum('total'),
+            'important' => $action->sum('total'),
+            'unread' => $action->sum('unread') + $groups->where('category', 'reminder')->where('unread', '>', 0)->count(),
+        ];
     }
 
     /** @return list<string> */
-    public function keys(AccessContext $ctx, object $cycle): array
+    public function keys(AccessContext $ctx, object $cycle, ?string $category = null): array
     {
-        return DB::query()->fromSub($this->query($ctx, $cycle), 't')->pluck('notification_key')->all();
+        return DB::query()->fromSub($this->query($ctx, $cycle), 't')->when($category, fn ($q) => $q->where('category', $category))
+            ->pluck('notification_key')->all();
     }
 
     /** @param list<string> $keys */
@@ -67,28 +98,35 @@ class AssessmentTasks
         };
     }
 
+    /** Action first, then reminders, then monitoring; newest first, rows without a time last. */
     private function ordered(AccessContext $ctx, object $cycle): Builder
     {
-        return DB::query()->fromSub($this->query($ctx, $cycle), 't')->orderBy('priority')->orderBy('name')->orderBy('notification_key');
+        return DB::query()->fromSub($this->query($ctx, $cycle), 't')->orderBy('priority')
+            ->orderByRaw('at IS NULL')->orderByDesc('at')->orderBy('name')->orderBy('notification_key');
     }
 
-    /** Union of decisions waiting for this role and roster members without an assessment (NOT EXISTS). */
+    /** Union of assessments, scoring not started (NOT EXISTS) and deadline extensions of the cycle. */
     private function query(AccessContext $ctx, object $cycle): Builder
     {
+        $hc = $ctx->role === 'super_hc';
         $statuses = match ($ctx->role) {
             'kepala_unit' => ['returned'],
             'kepala_divisi' => ['submitted'],
             default => ['submitted', 'returned'],
         };
+        [$category, $priority] = $hc ? ['monitor', 2] : ['action', 0];
         $query = $this->records->assessments($ctx)->toBase()->where('cycle_id', $cycle->id)->whereIn('status', $statuses)
+            ->when($ctx->role === 'kepala_divisi', fn ($q) => $q->where('assessment_kind', 'member'))
             ->selectRaw("CONCAT('assessment:', id, ':', lock_version, ':', status) as notification_key, id as assessment_id,
                 CONCAT(IF(assessment_kind = 'member', 'EMP-', 'HEAD-'), IF(assessment_kind = 'member', employee_id, subject_user_id)) as person_id,
-                employee_name_snapshot as name, status, assessment_kind as kind, IF(status = 'returned', 0, 1) as priority");
+                employee_name_snapshot as name, status, assessment_kind as kind, $priority as priority, '$category' as category,
+                COALESCE(updated_at, submitted_at) as at, unit_name_snapshot as detail, NULL as due");
         $kinds = match ($ctx->role) {
-            'kepala_unit' => [],
+            'kepala_unit' => [false],
             'kepala_divisi' => [true],
             default => [false, true],
         };
+        [$category, $priority] = $hc ? ['monitor', 2] : ['reminder', 1];
         foreach ($kinds as $head) {
             $prefix = $head ? 'head' : 'member';
             $query->unionAll($this->notStarted($ctx, $cycle, $head)->select(
@@ -98,11 +136,44 @@ class AssessmentTasks
                 DB::raw(($head ? 'e.name' : 'e.full_name').' as name'),
                 DB::raw("'not_started' as status"),
                 DB::raw("'".($head ? 'unit_head' : 'member')."' as kind"),
-                DB::raw('2 as priority'),
+                DB::raw("$priority as priority"),
+                DB::raw("'$category' as category"),
+                DB::raw('NULL as at'),
+                DB::raw('u.name as detail'),
+                DB::raw('NULL as due'),
             ));
         }
 
-        return $query;
+        return $query->unionAll($this->extensions($ctx, $cycle));
+    }
+
+    /**
+     * Super HC: requests waiting for a decision. Unit/division head: decisions on their own requests and
+     * extensions granted to their area (or the whole organisation).
+     */
+    private function extensions(AccessContext $ctx, object $cycle): Builder
+    {
+        // deadline_extensions text columns use another collation than the domain tables (MySQL refuses to UNION
+        // them), so the status is selected as a literal and names come from users/units/divisions.
+        $status = "CASE x.status WHEN 'pending' THEN 'pending' WHEN 'approved' THEN 'approved' ELSE 'rejected' END";
+        $q = DB::table('deadline_extensions as x')->leftJoin('units as xu', 'xu.id', '=', 'x.unit_id')
+            ->leftJoin('divisions as xd', 'xd.id', '=', 'x.division_id')->leftJoin('users as xr', 'xr.id', '=', 'x.requested_by')
+            ->leftJoin('users as xh', 'xh.id', '=', 'x.decided_by')->where('x.cycle_id', $cycle->id)
+            ->selectRaw("CONCAT('extension:', x.id, ':', $status) as notification_key, NULL as assessment_id, NULL as person_id,
+                COALESCE(xr.name, xh.name, 'Super HC') as name, $status as status, 'extension' as kind, 0 as priority,
+                'action' as category, COALESCE(x.decided_at, x.created_at) as at, COALESCE(xu.name, xd.name, 'Seluruh organisasi') as detail,
+                x.due_at as due");
+        if ($ctx->role === 'super_hc') {
+            return $q->where('x.status', 'pending');
+        }
+        $area = fn ($q) => $ctx->role === 'kepala_unit'
+            ? $q->where('x.role_key', 'kepala_unit')->where('x.unit_id', $ctx->unitId)
+            : $q->where('x.role_key', 'kepala_divisi')->where('x.division_id', $ctx->divisionId);
+
+        return $q->where(fn ($q) => $q
+            ->where(fn ($q) => $q->where('x.requested_by', $ctx->userId)->whereIn('x.status', ['approved', 'rejected']))
+            ->orWhere(fn ($q) => $q->whereNull('x.requested_by')->where('x.status', 'approved')
+                ->where(fn ($q) => $q->where($area)->orWhere('x.role_key', 'all'))));
     }
 
     private function notStarted(AccessContext $ctx, object $cycle, bool $head): Builder
@@ -113,11 +184,6 @@ class AssessmentTasks
             ->whereColumn($head ? 'a.subject_user_id' : 'a.employee_id', 'e.id')->where('a.cycle_id', $cycle->id));
     }
 
-    private function readCount(AccessContext $ctx, object $cycle): int
-    {
-        return DB::query()->fromSub($this->query($ctx, $cycle), 't')->whereIn('notification_key', $this->readKeys($ctx, $cycle))->count();
-    }
-
     private function readKeys(AccessContext $ctx, object $cycle): Builder
     {
         return DB::table('notification_reads')->select('notification_key')->where('user_id', $ctx->userId)->where('cycle_id', $cycle->id);
@@ -126,8 +192,10 @@ class AssessmentTasks
     private function present(AccessContext $ctx, object $cycle, Collection $rows): Collection
     {
         $read = $rows->isEmpty() ? collect() : $this->readKeys($ctx, $cycle)->whereIn('notification_key', $rows->pluck('notification_key'))->pluck('notification_key')->flip();
+        $utc = fn ($value) => $value === null ? null : CarbonImmutable::parse($value, 'UTC')->format('Y-m-d\TH:i:s\Z');
 
         return $rows->map(fn ($row) => ['key' => $row->notification_key, 'assessment_id' => $row->assessment_id === null ? null : (int) $row->assessment_id,
-            'person_id' => $row->person_id, 'name' => $row->name, 'status' => $row->status, 'kind' => $row->kind, 'read' => $read->has($row->notification_key)])->values();
+            'person_id' => $row->person_id, 'name' => $row->name, 'status' => $row->status, 'kind' => $row->kind, 'category' => $row->category,
+            'at' => $utc($row->at), 'detail' => $row->detail, 'due' => $utc($row->due), 'read' => $read->has($row->notification_key)])->values();
     }
 }

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AssessmentController;
+use App\Http\Controllers\AssessmentDraftController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ExtensionController;
 use App\Http\Controllers\FrontendController;
@@ -75,6 +76,8 @@ foreach (['unit' => 'kepala_unit', 'division' => 'kepala_divisi', 'hc' => 'super
         if ($role !== 'super_hc') {
             Route::post('/assessments', [AssessmentController::class, 'store']);
             Route::post('/assessments/{assessment}/resubmit', [AssessmentController::class, 'resubmit'])->whereNumber('assessment');
+            Route::put('/assessment-drafts', [AssessmentDraftController::class, 'save']);
+            Route::delete('/assessment-drafts', [AssessmentDraftController::class, 'destroy']);
         }
     });
 }

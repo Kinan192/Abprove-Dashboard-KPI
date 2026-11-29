@@ -8,14 +8,16 @@ use App\Services\IdentityAccess\MutationRunner;
 use App\Services\Organization\EmployeeImport;
 use Illuminate\Http\JsonResponse;
 
-/** Mass staff import: preview an uploaded CSV/XLSX, then create every previewed row in one transaction. */
+/** Mass staff import: preview an uploaded CSV/XLSX, then create the new masters and every previewed row in one transaction. */
 class EmployeeImportController extends Controller
 {
     public function __construct(private EmployeeImport $import, private MutationRunner $mutations) {}
 
     public function preview(EmployeeImportRequest $r): JsonResponse
     {
-        return response()->json(['data' => $this->import->preview($this->import->read($r->file('file')))]);
+        $file = $this->import->read($r->file('file'));
+
+        return response()->json(['data' => $this->import->preview($file['rows'], $file['masters'])]);
     }
 
     public function store(EmployeeImportRequest $r): JsonResponse

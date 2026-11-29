@@ -28,30 +28,39 @@ export function createApi(c) {
     status.setAttribute('role', 'status');
     status.hidden = true;
     document.body.append(status);
+    /**
+     * `options.quiet`: background save (drafts) without the loading notice, busy state or workspace update.
+     * `options.keepalive`: lets the request finish while the page unloads.
+     */
     async function request(path, method = 'GET', data = null, options = {}) {
-        const form = data instanceof FormData;
+        const form = data instanceof FormData,
+            quiet = !!options.quiet;
         const headers = {
             Accept: 'application/json',
             'X-Requested-With': 'XMLHttpRequest',
             'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')
                 .content,
         };
-        if (method !== 'GET') {
+        if (method !== 'GET' && !quiet) {
             headers['X-KPI-Workspace'] = c.workspaceProfile;
             if (c.selectedCycle) headers['X-KPI-Cycle'] = c.selectedCycle;
             if (reportRequested()) headers['X-KPI-Insights'] = '1';
+        }
+        if (method !== 'GET') {
             if (form) {
                 if (!data.has('request_id'))
                     data.append('request_id', crypto.randomUUID());
             } else data = { request_id: crypto.randomUUID(), ...data };
         }
         if (!form && data) headers['Content-Type'] = 'application/json';
-        pending++;
-        status.textContent =
-            method === 'GET' ? 'Memuat data…' : 'Menyimpan perubahan…';
-        status.hidden = false;
-        document.documentElement.dataset.loading = 'true';
-        document.body.setAttribute('aria-busy', 'true');
+        if (!quiet) {
+            pending++;
+            status.textContent =
+                method === 'GET' ? 'Memuat data…' : 'Menyimpan perubahan…';
+            status.hidden = false;
+            document.documentElement.dataset.loading = 'true';
+            document.body.setAttribute('aria-busy', 'true');
+        }
         try {
             const r = await fetch(
                 path.startsWith('/hc/') ? path : prefix + path,
@@ -60,6 +69,7 @@ export function createApi(c) {
                     headers,
                     credentials: 'same-origin',
                     signal: options.signal,
+                    keepalive: !!options.keepalive,
                     body: data
                         ? form
                             ? data
@@ -87,7 +97,7 @@ export function createApi(c) {
                 error.details = result;
                 throw error;
             }
-            if (method !== 'GET') {
+            if (method !== 'GET' && !quiet) {
                 if (result.workspace) workspaceUpdates.push(result.workspace);
                 else if (
                     Object.hasOwn(result, 'replayed') ||
@@ -103,7 +113,7 @@ export function createApi(c) {
                 );
             throw e;
         } finally {
-            if (!--pending) {
+            if (!quiet && !--pending) {
                 status.hidden = true;
                 delete document.documentElement.dataset.loading;
                 document.body.removeAttribute('aria-busy');

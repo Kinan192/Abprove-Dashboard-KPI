@@ -38,7 +38,7 @@ class AbproveDesign
      * Notification lists are previews; the notification page pages through `GET {prefix}/notifications`.
      */
     public const WORKSPACE_PROFILES = [
-        'kerja' => ['window' => 'previous', 'sections' => [...self::SHELL_SECTIONS, ...self::ROSTER_SECTIONS, 'kpis', 'assessments', 'assessmentTemplates']],
+        'kerja' => ['window' => 'previous', 'sections' => [...self::SHELL_SECTIONS, ...self::ROSTER_SECTIONS, 'kpis', 'assessments', 'assessmentTemplates', 'drafts']],
         'laporan' => ['window' => 'year', 'sections' => [...self::SHELL_SECTIONS, ...self::ROSTER_SECTIONS, 'kpis', 'assessments', 'assessmentTemplates']],
         'dashboard' => ['window' => 'none', 'sections' => [...self::SHELL_SECTIONS, ...self::ROSTER_SECTIONS]],
         'notifikasi' => ['window' => 'none', 'sections' => [...self::SHELL_SECTIONS, ...self::ROSTER_SECTIONS]],

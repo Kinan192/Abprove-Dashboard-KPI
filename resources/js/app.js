@@ -46,6 +46,7 @@ if (config) {
 initUI();
 initPanels();
 initTableTools();
+if ($('[data-guide]')) import('./abprove/guide').then(({ initGuide }) => initGuide());
 async function start() {
     if (config?.role === 'adm') {
         config.api = createApi(config);

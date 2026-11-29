@@ -8,6 +8,7 @@ import {
     empty,
     status,
     initials,
+    dateTime,
 } from './flow-dom';
 import { toast } from './ui';
 import { paginate } from './pagination';
@@ -515,45 +516,151 @@ export function initFlowReports(c, s, a, link) {
         }
         paginate(root, 'team', { token: unit?.id || 'all' });
     }
-    const notificationState = { page: 1, perPage: 10 };
+    /*
+     * Notifications (AssessmentTasks on the server): `action` rows need this account now and are listed one by
+     * one, `reminder` rows (own scoring not started) and `monitor` rows (Super HC overview) are summarised per
+     * group. The bell counts unread action rows plus one per reminder group with something unread.
+     */
+    const notificationState = {
+        page: 1,
+        perPage: 10,
+        filter: ['all', 'unread', 'action', 'reminder', 'monitor'].includes(
+            new URLSearchParams(location.search).get('filter'),
+        )
+            ? new URLSearchParams(location.search).get('filter')
+            : 'all',
+    };
     let notificationRequest;
+    /** Relative time for recent events, the date for older ones (WIB). */
+    function ago(iso) {
+        if (!iso) return '';
+        const seconds = (Date.now() - Date.parse(iso)) / 1000;
+        if (seconds < 60) return 'Baru saja';
+        if (seconds < 3600) return `${Math.floor(seconds / 60)} menit lalu`;
+        if (seconds < 86400) return `${Math.floor(seconds / 3600)} jam lalu`;
+        if (seconds < 172800) return 'Kemarin';
+        if (seconds < 7 * 86400) return `${Math.floor(seconds / 86400)} hari lalu`;
+        return new Date(iso).toLocaleDateString('id-ID', {
+            day: 'numeric',
+            month: 'short',
+            year: 'numeric',
+            timeZone: 'Asia/Jakarta',
+        });
+    }
+    /** Title, detail and destination of one notification row. */
+    function notificationView(n) {
+        if (n.kind === 'extension')
+            return n.status === 'pending'
+                ? {
+                      title: `Permintaan perpanjangan tenggat dari ${n.name}`,
+                      detail: `${n.detail} · menunggu keputusan Anda`,
+                      href: link('perpanjangan'),
+                  }
+                : n.status === 'approved'
+                  ? {
+                        title: n.due
+                            ? `Tenggat diperpanjang hingga ${dateTime(n.due)} WIB`
+                            : 'Perpanjangan tenggat disetujui',
+                        detail: n.detail,
+                        href: link('dashboard'),
+                    }
+                  : {
+                        title: 'Permintaan perpanjangan tenggat ditolak',
+                        detail: n.detail,
+                        href: link('dashboard'),
+                    };
+        const head = n.kind === 'unit_head',
+            href = link(
+                c.role === 'ku'
+                    ? 'nilai'
+                    : c.role === 'kd' && head
+                      ? 'nilai-kepala'
+                      : c.role === 'kd'
+                        ? 'persetujuan'
+                        : 'rekap',
+                { person: n.personId },
+            ),
+            who = head ? `Kepala Unit · ${n.detail}` : n.detail;
+        if (n.status === 'returned')
+            return c.role === 'ku'
+                ? {
+                      title: `Penilaian ${n.name} dikembalikan`,
+                      detail: 'Perbaiki sesuai catatan Kepala Divisi, lalu ajukan ulang.',
+                      href,
+                  }
+                : { title: `${n.name} dikembalikan ke Kepala Unit`, detail: who, href };
+        if (n.status === 'submitted')
+            return c.role === 'kd'
+                ? { title: `${n.name} menunggu persetujuan Anda`, detail: who, href }
+                : { title: `${n.name} menunggu persetujuan Kepala Divisi`, detail: who, href };
+        return { title: `${n.name} belum dinilai`, detail: who, href };
+    }
     function notificationRow(n) {
-        const row = node(
-            'a',
+        const view = notificationView(n),
+            row = node(
+                'a',
+                null,
+                'relative flex items-start gap-3 px-4 py-3 text-ink no-underline transition-colors hover:bg-subtle',
+            );
+        row.href = view.href;
+        row.dataset.notificationKey = n.key;
+        if (!n.read) row.dataset.unread = '';
+        const dot = node(
+            'span',
             null,
-            'flex items-center gap-3 px-4 py-3 text-ink no-underline transition-colors hover:bg-subtle',
+            `mt-2 size-2 shrink-0 rounded-full ${n.read ? 'bg-transparent' : 'bg-primary'}`,
         );
-        row.href = link(
-            c.role === 'ku'
-                ? 'nilai'
-                : c.role === 'kd' && n.kind === 'unit_head'
-                  ? 'nilai-kepala'
-                  : c.role === 'kd'
-                    ? 'persetujuan'
-                    : 'rekap',
-            { person: n.personId },
-        );
-        const state =
-            {
-                submitted: 'Diajukan',
-                returned: 'Dikembalikan',
-                not_started: 'Belum',
-            }[n.status] || n.status;
-        const copy = node('span', null, 'min-w-0 grow'),
-            badge = node('span');
+        dot.setAttribute('aria-hidden', 'true');
+        const copy = node('span', null, 'min-w-0 grow');
         copy.append(
-            node('strong', n.name, 'block truncate text-sm font-semibold'),
             node(
                 'span',
-                n.kind === 'member' ? 'Staf' : 'Kepala Unit',
-                'mt-0.5 block text-xs text-muted',
+                view.title,
+                `block text-[13px] leading-5 ${n.read ? 'text-muted' : 'font-semibold'}`,
             ),
+            node('span', view.detail, 'mt-0.5 block truncate text-xs text-muted'),
         );
-        status(badge, state);
-        row.append(node('span', initials(n.name), 'avatar'), copy, badge);
+        if (n.at) copy.append(node('span', ago(n.at), 'mt-1 block text-[11px] text-muted'));
+        row.append(dot, node('span', initials(n.name), 'avatar shrink-0'), copy);
+        if (!n.read)
+            row.append(node('span', 'Belum dibaca', 'sr-only'));
         return row;
     }
-    /** The notification page reads one server page of tasks at a time. */
+    /** One summary line per reminder/monitor group of the popup. */
+    function groupRow(g) {
+        const head = g.kind === 'unit_head',
+            label = {
+                not_started: `${g.total} ${head ? 'Kepala Unit' : 'staf'} belum dinilai`,
+                submitted: `${g.total} penilaian menunggu persetujuan Kepala Divisi`,
+                returned: `${g.total} penilaian dikembalikan ke Kepala Unit`,
+            }[g.status],
+            href =
+                g.category === 'reminder'
+                    ? link(head ? 'nilai-kepala' : 'nilai')
+                    : link('rekap', {
+                          status: { not_started: 'Belum', submitted: 'Diajukan', returned: 'Dikembalikan' }[g.status],
+                      }),
+            row = node(
+                'a',
+                null,
+                'flex items-center gap-3 px-4 py-2.5 text-[13px] text-ink no-underline transition-colors hover:bg-subtle',
+            );
+        row.href = href;
+        if (g.category === 'reminder') row.dataset.notificationCategory = 'reminder';
+        const dot = node(
+            'span',
+            null,
+            `size-2 shrink-0 rounded-full ${g.category === 'reminder' && g.unread ? 'bg-primary' : 'bg-transparent'}`,
+        );
+        dot.setAttribute('aria-hidden', 'true');
+        row.append(
+            dot,
+            node('span', label, 'min-w-0 grow'),
+            node('span', '›', 'text-base leading-none text-muted'),
+        );
+        return row;
+    }
+    /** The notification page reads one server page at a time, per filter tab. */
     async function notificationPage(root) {
         const cycle = s.cycle();
         notificationRequest?.abort();
@@ -561,6 +668,9 @@ export function initFlowReports(c, s, a, link) {
             root.replaceChildren();
             return empty(root, 'Periode belum dibuat oleh Super HC.');
         }
+        $$('[data-notification-filter]').forEach((b) =>
+            b.setAttribute('aria-selected', String(b.dataset.notificationFilter === notificationState.filter)),
+        );
         const controller = (notificationRequest = new AbortController());
         root.setAttribute('aria-busy', 'true');
         try {
@@ -570,6 +680,7 @@ export function initFlowReports(c, s, a, link) {
                         cycle_id: cycle.dbId,
                         page: notificationState.page,
                         per_page: notificationState.perPage,
+                        filter: notificationState.filter,
                     }),
                 'GET',
                 null,
@@ -577,10 +688,18 @@ export function initFlowReports(c, s, a, link) {
             );
             if (!result.data.length) {
                 root.replaceChildren();
-                empty(root, 'Tidak ada tugas yang perlu ditindaklanjuti.');
+                empty(
+                    root,
+                    {
+                        unread: 'Semua notifikasi sudah dibaca.',
+                        action: 'Tidak ada yang perlu ditindaklanjuti.',
+                        reminder: 'Semua penilaian Anda sudah diisi.',
+                        monitor: 'Tidak ada penilaian yang perlu dipantau.',
+                    }[notificationState.filter] || 'Belum ada notifikasi pada periode ini.',
+                );
             }
             paginate(root, 'notifications-page', {
-                token: cycle.id,
+                token: cycle.id + notificationState.filter,
                 records: result.data,
                 renderRow: notificationRow,
                 server: {
@@ -603,49 +722,131 @@ export function initFlowReports(c, s, a, link) {
                 root.removeAttribute('aria-busy');
         }
     }
+    /** Section heading of the popup, with an optional link on the right. */
+    function popupHeading(label, more = null) {
+        const head = node(
+            'div',
+            null,
+            'flex items-center justify-between gap-2 px-4 pt-3 pb-1 text-[11px] font-semibold tracking-[0.08em] text-muted uppercase',
+        );
+        head.append(node('span', label));
+        if (more) {
+            const a = node('a', more.label, 'link text-xs font-medium tracking-normal normal-case');
+            a.href = more.href;
+            head.append(a);
+        }
+        return head;
+    }
     function notifications() {
         const summary = s.data.notifications || {
             items: [],
+            groups: [],
             total: 0,
+            important: 0,
             unread: 0,
         };
-        const menu = $('[data-notification-list]');
+        const groups = summary.groups || [],
+            menu = $('[data-notification-list]');
         if (menu) {
-            // The popup shows the server preview; the notification page lists every task.
+            // Popup: newest items needing action, then one line per group; the page lists everything.
             menu.replaceChildren();
-            if (!summary.items.length)
-                empty(menu, 'Tidak ada tugas yang perlu ditindaklanjuti.');
-            paginate(menu, 'notifications-menu', {
-                size: 4,
-                records: summary.items,
-                renderRow: notificationRow,
-            });
-            let more = menu.nextElementSibling?.matches('[data-notification-more]')
-                ? menu.nextElementSibling
-                : null;
-            if (summary.total > summary.items.length && c.links.notifikasi) {
-                if (!more) {
-                    more = node('a', null, 'link mt-4 inline-block text-sm');
-                    more.dataset.notificationMore = '';
-                    menu.after(more);
-                }
-                more.href = link('notifikasi');
-                more.textContent = `Lihat semua ${summary.total} tugas`;
-            } else more?.remove();
+            const important = summary.important || 0;
+            menu.append(
+                popupHeading(
+                    important ? `Perlu tindakan · ${important}` : 'Perlu tindakan',
+                    important > summary.items.length && c.links.notifikasi
+                        ? {
+                              label: `Lihat ${important - summary.items.length} lainnya`,
+                              href: link('notifikasi', { filter: 'action' }),
+                          }
+                        : null,
+                ),
+            );
+            if (summary.items.length) {
+                const list = node('div', null, 'divide-y divide-line');
+                list.append(...summary.items.map(notificationRow));
+                menu.append(list);
+            } else
+                menu.append(
+                    node(
+                        'p',
+                        'Tidak ada yang perlu ditindaklanjuti saat ini.',
+                        'px-4 pt-1 pb-3 text-[13px] text-muted',
+                    ),
+                );
+            const rest = groups.filter((g) => g.category !== 'action');
+            if (rest.length) {
+                menu.append(
+                    popupHeading(c.role === 'hc' ? 'Pemantauan periode' : 'Pengingat'),
+                );
+                const order = { reminder: 0, submitted: 1, returned: 2, not_started: 3 };
+                rest.sort(
+                    (x, y) =>
+                        (order[x.category] ?? order[x.status]) - (order[y.category] ?? order[y.status]) ||
+                        (x.kind === 'unit_head') - (y.kind === 'unit_head'),
+                ).forEach((g) => menu.append(groupRow(g)));
+            }
+            const all = $('[data-notification-all]');
+            if (all) {
+                all.href = link('notifikasi');
+                all.textContent = summary.total
+                    ? `Lihat semua notifikasi (${summary.total})`
+                    : 'Buka halaman notifikasi';
+            }
         }
+        $$('[data-notification-filter-count]').forEach((e) => {
+            const key = e.dataset.notificationFilterCount,
+                value =
+                    key === 'all'
+                        ? summary.total
+                        : key === 'unread'
+                          ? groups.reduce((n, g) => n + g.unread, 0)
+                          : groups
+                                .filter((g) => g.category === key)
+                                .reduce((n, g) => n + g.total, 0);
+            e.textContent = value;
+            e.hidden = !value;
+        });
         const page = $('[data-notification-page]');
         if (page) notificationPage(page);
         $$('[data-notification-count]').forEach((e) => {
-            e.textContent = summary.unread;
+            e.textContent = summary.unread > 99 ? '99+' : summary.unread;
             e.hidden = !summary.unread;
             e.closest('button')?.setAttribute(
                 'aria-label',
                 e.hidden
                     ? 'Buka notifikasi'
-                    : `Buka notifikasi, ${summary.unread} belum dibaca`,
+                    : `Buka notifikasi, ${summary.unread} perlu perhatian`,
             );
         });
     }
+    /**
+     * Opening an item marks it read (a reminder group marks its whole category); the request survives the
+     * navigation that follows.
+     */
+    function markOpened(body) {
+        const cycle = s.cycle();
+        if (!cycle) return;
+        s.api
+            .request('/notifications/read', 'POST', { cycle_id: cycle.dbId, ...body }, { quiet: true, keepalive: true })
+            .catch(() => {});
+    }
+    document.addEventListener('click', (e) => {
+        const item = e.target.closest('[data-notification-key]');
+        if (item?.dataset.unread !== undefined) markOpened({ keys: [item.dataset.notificationKey] });
+        const group = e.target.closest('[data-notification-category]');
+        if (group) markOpened({ category: group.dataset.notificationCategory });
+        const filter = e.target.closest('[data-notification-filter]');
+        if (filter) {
+            notificationState.filter = filter.dataset.notificationFilter;
+            notificationState.page = 1;
+            const url = new URL(location.href);
+            url.searchParams.set('filter', notificationState.filter);
+            history.replaceState(null, '', url);
+            const page = $('[data-notification-page]');
+            if (page) notificationPage(page);
+        }
+    });
     /** Kepala Unit keeps the single-month export of the loaded workspace. */
     function exportSummary() {
         if (periodExport) return [];

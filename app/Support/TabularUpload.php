@@ -45,7 +45,7 @@ class TabularUpload
     private const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 
     /** @return array{header: list<string>, rows: array<int, list<string>>} */
-    public function rows(UploadedFile $file, int $maxRows): array
+    public function rows(UploadedFile $file, int $maxRows, bool $allowEmpty = false): array
     {
         $extension = strtolower($file->getClientOriginalExtension());
         if (! in_array($extension, ['csv', 'xlsx'], true)) {
@@ -81,7 +81,7 @@ class TabularUpload
             $rows[$line] = array_pad(array_slice($cells, 0, count($header)), count($header), '');
         };
         $extension === 'csv' ? $this->csv($file->getRealPath(), $add) : $this->xlsx($file->getRealPath(), $add);
-        if ($header === null || ! $rows) {
+        if ($header === null || (! $rows && ! $allowEmpty)) {
             throw new BusinessRule('IMPORT_EMPTY', 'File harus berisi baris judul dan minimal 1 baris data.', 422);
         }
 

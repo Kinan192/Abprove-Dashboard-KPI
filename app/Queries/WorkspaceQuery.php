@@ -3,6 +3,7 @@
 namespace App\Queries;
 
 use App\Models\User;
+use App\Services\Assessment\AssessmentDrafts;
 use App\Services\Assessment\DeadlinePolicy;
 use App\Services\IdentityAccess\AccessContext;
 use App\Services\Reporting\Insights;
@@ -30,7 +31,7 @@ class WorkspaceQuery
     private const ITEM_COLUMNS = ['assessment_id', 'source_kpi_item_id', 'score', 'computed_score', 'reviewed_score', 'measurement_inputs', 'pillar_snapshot', 'kpi_name_snapshot', 'target_snapshot',
         'weight_percent_snapshot', 'numerator_snapshot', 'denominator_snapshot', 'formula_snapshot', 'definition_snapshot'];
 
-    public function __construct(private ScopedRecords $records, private AssessmentTasks $tasks, private Insights $insights, private DeadlinePolicy $deadlines) {}
+    public function __construct(private ScopedRecords $records, private AssessmentTasks $tasks, private Insights $insights, private DeadlinePolicy $deadlines, private AssessmentDrafts $drafts) {}
 
     /**
      * @param  list<string>|null  $only  subset of the profile sections, null for all of them
@@ -143,6 +144,9 @@ class WorkspaceQuery
             if ($needs('assessmentTemplates')) {
                 $data['assessmentTemplates'] = $templates;
             }
+        }
+        if ($needs('drafts')) {
+            $data['drafts'] = $this->drafts->forUser($ctx);
         }
         if ($needs('profiles')) {
             $data['profiles'] = [(string) $ctx->userId => ['name' => $user->name, 'email' => $user->email, 'phone' => $user->phone, 'notification' => $user->email_notifications, 'hasPhoto' => (bool) $user->photo_path]];

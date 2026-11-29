@@ -126,6 +126,246 @@ export function initFlowAssessments(c, s, link) {
         ) &&
         s.unit(p.unitId)?.active &&
         s.division(p.divisionId)?.active;
+    /*
+     * Drafts: unsent work per person-period, kept here and saved to the server shortly after typing, so moving to
+     * another person or reloading keeps it. A score draft holds an editable sheet (scores, measurements, findings),
+     * a review draft the division head's Nilai KD, notes and decision on a submission. Payloads keep field text as
+     * typed, keyed by KPI id; the server removes a draft once its sheet is sent or its submission decided.
+     */
+    const draftKey = (kind, id, key = s.cycleKey) => `${kind}|${key}|${id}`;
+    const drafts = new Map(
+        (s.data.drafts || []).map((d) => [draftKey(d.kind, d.person, d.cycle), d.payload]),
+    );
+    const draftTimers = new Map(),
+        // Latest body per draft not yet sent; `payload: null` removes the draft.
+        draftQueue = new Map(),
+        // Requests of one draft run in order, so an older save never lands after a newer one.
+        draftChains = new Map(),
+        draftStates = new Map(),
+        draftErrors = new Map();
+    const SAVE_DELAY = 600;
+    const draftEmpty = (payload) =>
+        !Object.values(payload.items || {}).some(
+            (row) =>
+                String(row.score ?? '').trim() !== '' ||
+                Object.values(row.inputs || {}).some((v) => String(v ?? '').trim() !== '') ||
+                String(row.note ?? '').trim() !== '' ||
+                row.flag,
+        ) && !['positive', 'negative', 'reason'].some((k) => String(payload[k] ?? '').trim());
+    /** Records a draft and saves it after a short pause in typing; an empty draft is removed instead. */
+    function queueDraft(kind, id, key, payload) {
+        const k = draftKey(kind, id, key),
+            empty = draftEmpty(payload),
+            known = drafts.has(k) || draftQueue.has(k) || draftStates.get(k) === 'saving';
+        if (empty && !known) return;
+        const person = s.person(id, key),
+            cycle = s.cycle(key);
+        if (!person?.dbId || !cycle?.dbId) return;
+        if (empty) drafts.delete(k);
+        else drafts.set(k, payload);
+        draftQueue.set(k, {
+            kind,
+            cycle_id: cycle.dbId,
+            subject_id: person.dbId,
+            payload: empty ? null : payload,
+        });
+        clearTimeout(draftTimers.get(k));
+        draftTimers.set(k, setTimeout(() => sendDraft(k), SAVE_DELAY));
+        draftStates.set(k, 'saving');
+        showDraftState(k);
+    }
+    /** Sends the queued body of a draft now. */
+    function sendDraft(k, keepalive = false) {
+        clearTimeout(draftTimers.get(k));
+        draftTimers.delete(k);
+        const body = draftQueue.get(k);
+        if (!body) return draftChains.get(k) || Promise.resolve();
+        draftQueue.delete(k);
+        const { payload, ...target } = body;
+        const run = (draftChains.get(k) || Promise.resolve())
+            .then(() =>
+                s.api.request(
+                    '/assessment-drafts',
+                    payload ? 'PUT' : 'DELETE',
+                    payload ? { ...target, payload } : target,
+                    { quiet: true, keepalive },
+                ),
+            )
+            .then(
+                () => {
+                    if (!draftQueue.has(k)) draftStates.set(k, 'saved');
+                },
+                (error) => {
+                    if (draftQueue.has(k)) return;
+                    // Connection or server trouble: kept for the next save. A refused draft (sent, out of scope) is dropped.
+                    if (!error.status || error.status >= 500) draftQueue.set(k, body);
+                    else if (payload) drafts.delete(k);
+                    draftStates.set(k, 'error');
+                    draftErrors.set(k, error.message);
+                },
+            )
+            .finally(() => showDraftState(k));
+        draftChains.set(k, run);
+        return run;
+    }
+    /** Before sending or deciding: drops what is still queued and waits for saves already on their way. */
+    async function settleDraft(k) {
+        clearTimeout(draftTimers.get(k));
+        draftTimers.delete(k);
+        draftQueue.delete(k);
+        await draftChains.get(k);
+    }
+    /** After the sheet was sent or the submission decided; the server has removed the draft. */
+    function forgetDraft(k) {
+        drafts.delete(k);
+        draftStates.delete(k);
+        draftErrors.delete(k);
+    }
+    const flushDrafts = (keepalive = false) =>
+        Promise.all([...draftQueue.keys()].map((k) => sendDraft(k, keepalive)));
+    /** Whether the person has a draft that still applies to the current status. */
+    function hasDraft(p, a = s.assessment(p.id)) {
+        return (
+            (['Belum', 'Dikembalikan'].includes(a.status) && editable(p) && drafts.has(draftKey('score', p.id))) ||
+            (a.status === 'Diajukan' && drafts.has(draftKey('review', p.id)))
+        );
+    }
+    /** Items of the open sheet: the stored snapshot of a returned sheet, else the person's KPI. */
+    const sheetItems = (p, a) => (a.snapshot || s.template(p))?.items || [];
+    /** KPIs locked for the unit head in a returned sheet (only the KPIs with notes are reopened). */
+    const heldItems = (a, items) => {
+        const reopened = a.status === 'Dikembalikan' && a.itemNotes ? Object.keys(a.itemNotes) : [];
+        return new Set(
+            reopened.length
+                ? items.map((x) => String(x.id)).filter((id) => !reopened.includes(id))
+                : [],
+        );
+    };
+    const sheetDraft = (a, items) => ({
+        items: Object.fromEntries(
+            items.map((item, i) => [
+                item.id,
+                item.config?.method === 'formula'
+                    ? {
+                          inputs: Object.fromEntries(
+                              item.config.variables
+                                  .filter((v) => v.source !== 'fixed')
+                                  .map((v) => [
+                                      `variable_${v.key}`,
+                                      String(a.inputs?.[i]?.[`variable_${v.key}`] ?? '').slice(0, 32),
+                                  ]),
+                          ),
+                      }
+                    : { score: String(a.values[i] ?? '').slice(0, 16) },
+            ]),
+        ),
+        positive: a.positive || '',
+        negative: a.negative || '',
+    });
+    function applySheetDraft(a, items, payload) {
+        const held = heldItems(a, items);
+        items.forEach((item, i) => {
+            const row = payload.items?.[item.id];
+            if (!row || held.has(String(item.id))) return;
+            if (item.config?.method === 'formula') {
+                a.inputs ||= {};
+                a.inputs[i] = { ...(a.inputs[i] || {}), ...(row.inputs || {}) };
+            } else if ('score' in row) a.values[i] = row.score === '' ? null : row.score;
+        });
+        for (const key of ['positive', 'negative']) if (key in payload) a[key] = payload[key];
+    }
+    function saveSheet(p) {
+        if (p && working && editable(p))
+            queueDraft('score', p.id, s.cycleKey, sheetDraft(working, sheetItems(p, working)));
+    }
+    const reviewDraft = (w) => ({
+        items: Object.fromEntries(
+            w.snapshot.items.map((item, i) => [
+                item.id,
+                {
+                    score: String(w.draft[i] ?? '').slice(0, 16),
+                    note: w.reviewNotes[item.id] || '',
+                    flag: w.flags.has(String(item.id)),
+                },
+            ]),
+        ),
+        reason: $('[data-review-reason]')?.value || '',
+        mode: reviewMode,
+        scope: returnScope,
+    });
+    function applyReviewDraft(w, payload) {
+        w.snapshot.items.forEach((item, i) => {
+            const row = payload.items?.[item.id];
+            if (!row) return;
+            if ('score' in row) {
+                const raw = row.score ?? '',
+                    parsed = parseReview(raw, item.config?.method === 'formula');
+                w.draft[i] = raw;
+                w.reviewed[i] = parsed.error ? null : parsed.value;
+                w.values[i] = parsed.error ? raw : (parsed.value ?? w.proposals[i]);
+            }
+            if (row.note) w.reviewNotes[item.id] = row.note;
+            if (row.flag) w.flags.add(String(item.id));
+        });
+    }
+    /** Saves the open review; only KD scores that differ from the saved ones, notes, flags or a note make a draft. */
+    function saveReviewDraft() {
+        const w = reviewWorking;
+        if (!w) return;
+        const pending =
+            draftChanged(w) ||
+            Object.values(w.reviewNotes).some((x) => x.trim()) ||
+            w.flags.size > 0 ||
+            !!reviewReason();
+        queueDraft('review', w.personId, s.cycleKey, pending ? reviewDraft(w) : { items: {} });
+    }
+    const draftMessage = (k, saved) =>
+        draftStates.get(k) === 'saving'
+            ? 'Menyimpan draft…'
+            : draftStates.get(k) === 'error'
+              ? `Draft belum tersimpan: ${draftErrors.get(k)}`
+              : saved;
+    function renderSheetState() {
+        const el = $('[data-unsent-state]');
+        if (!el) return;
+        const p = s.person(selected),
+            k = p && draftKey('score', p.id),
+            has = !!p && editable(p) && drafts.has(k);
+        el.textContent = !p || !editable(p)
+            ? 'Hanya baca'
+            : has || draftStates.get(k) === 'saving'
+              ? draftMessage(k, 'Draft tersimpan · belum dikirim')
+              : 'Isi lengkap, lalu kirim';
+        const discard = $('[data-flow-action="discard-draft"]');
+        if (discard) discard.hidden = !has;
+    }
+    function renderReviewState() {
+        const wrap = $('[data-review-draft]');
+        if (!wrap) return;
+        const w = reviewWorking,
+            k = w && draftKey('review', w.personId),
+            has = !!w && drafts.has(k);
+        wrap.hidden = !has && (!k || draftStates.get(k) !== 'saving');
+        text(
+            wrap,
+            '[data-review-draft-state]',
+            draftMessage(k, 'Draft tersimpan. Nilai KD dan catatan tetap ada saat Anda membuka pengajuan lain.'),
+        );
+        $('[data-flow-action="discard-review-draft"]', wrap).hidden = !has;
+    }
+    /** Updates every place that shows the draft of `k`: rail badge, list marker and the open sheet or review. */
+    function showDraftState(k) {
+        const [kind, key, id] = k.split('|');
+        if (key !== s.cycleKey) return;
+        const p = s.person(id);
+        if (!p) return;
+        const badge = $(`[data-person-pick="${CSS.escape(id)}"] [data-draft-badge]`);
+        if (badge && kind === 'score') badge.hidden = !hasDraft(p);
+        const mark = $(`[data-assessment-person="${CSS.escape(id)}"] [data-draft-mark]`);
+        if (mark) mark.hidden = !hasDraft(p);
+        if (kind === 'score' && id === selected) renderSheetState();
+        if (kind === 'review' && reviewWorking?.personId === id) renderReviewState();
+    }
     function updateUnitFilter() {
         const division = $('[data-filter="division"]');
         const unit = $('[data-filter="unit"]');
@@ -503,6 +743,7 @@ export function initFlowAssessments(c, s, link) {
             text(button, '[data-name]', p.name);
             text(button, '[data-initials]', initials(p.name));
             status($('[data-status]', button), s.assessment(p.id).status);
+            $('[data-draft-badge]', button).hidden = !hasDraft(p);
         }
         if (!rail.childElementCount)
             empty(rail, 'Tidak ada orang sesuai pencarian.');
@@ -538,6 +779,8 @@ export function initFlowAssessments(c, s, link) {
                 working.values = [...working.proposals];
                 working.revising = true;
             }
+            const draft = editable(p) && drafts.get(draftKey('score', selected));
+            if (draft) applySheetDraft(working, sheetItems(p, working), draft);
         }
         const sheet = renderScore(mount, p, working, !editable(p));
         // Unit heads read the full history of the current submission, including earlier returns and corrections.
@@ -569,15 +812,7 @@ export function initFlowAssessments(c, s, link) {
             c.role !== 'ku' ||
             s.assessment(p.id).status !== 'Diajukan' ||
             !!s.canWrite();
-        text(
-            document,
-            '[data-unsent-state]',
-            editable(p)
-                ? dirty
-                    ? 'Ada perubahan belum dikirim'
-                    : 'Isi lengkap, lalu kirim'
-                : 'Hanya baca',
-        );
+        renderSheetState();
     }
     function list() {
         const body = $('[data-assessment-body]');
@@ -668,6 +903,14 @@ export function initFlowAssessments(c, s, link) {
                 button.dataset.reviewPerson = p.id;
                 actions.append(button);
             }
+            const mark = node(
+                'span',
+                'Draft',
+                'ml-2 rounded-full bg-info-soft px-1.5 text-[10.5px] leading-[18px] font-medium text-info',
+            );
+            mark.dataset.draftMark = '';
+            mark.hidden = !hasDraft(p, a);
+            actions.append(mark);
             tr.append(
                 name,
                 area,
@@ -778,11 +1021,13 @@ export function initFlowAssessments(c, s, link) {
                 ),
             };
         }
-        // Opens on "Koreksi nilai" when KD scores were saved before, else on "Setujui".
-        reviewMode = reviewWorking?.saved.some((v) => v != null)
-            ? 'correct'
-            : 'approve';
-        returnScope = 'items';
+        const draft = reviewWorking && drafts.get(draftKey('review', id, key));
+        if (draft) applyReviewDraft(reviewWorking, draft);
+        // Opens on the drafted decision, else on "Koreksi nilai" when KD scores were saved before, else on "Setujui".
+        reviewMode =
+            draft?.mode ||
+            (reviewWorking?.saved.some((v) => v != null) ? 'correct' : 'approve');
+        returnScope = draft?.scope || 'items';
         const sheet = renderScore(
             $('[data-review-mount]'),
             p,
@@ -832,7 +1077,7 @@ export function initFlowAssessments(c, s, link) {
         const reasonWrap = $('[data-review-reason-wrap]');
         if (reasonWrap) {
             reasonWrap.hidden = !allowed;
-            $('[data-review-reason]', reasonWrap).value = '';
+            $('[data-review-reason]', reasonWrap).value = draft?.reason || '';
         }
         for (const action of ['return', 'final', 'save-review']) {
             const b = $(`[data-flow-action="${action}"]`);
@@ -844,6 +1089,7 @@ export function initFlowAssessments(c, s, link) {
         const modes = $('[data-review-modes]');
         if (modes) modes.hidden = !allowed;
         if (allowed) applyReviewMode();
+        renderReviewState();
         open('review-dialog');
     }
     /**
@@ -1104,32 +1350,28 @@ export function initFlowAssessments(c, s, link) {
         if (!plan) return;
         if (!plan.reviews.length) return reviewError('Belum ada Nilai KD yang diubah.');
         const id = reviewWorking.personId,
-            notes = reviewWorking.reviewNotes;
+            notes = reviewWorking.reviewNotes,
+            k = draftKey('review', id);
         return s.api.perform($('[data-review-mount]'), async () => {
             const a = s.assessment(id);
+            await settleDraft(k);
             await s.api.request(`/assessments/${a.id}/adjust`, 'POST', {
                 lock_version: a.lockVersion,
                 reviews: plan.reviews,
                 reason: plan.reason || null,
             });
+            forgetDraft(k);
             await s.refresh();
             sync();
             await review(id, s.cycleKey, { notes });
+            // Notes of KPIs without a saved score stay a draft.
+            saveReviewDraft();
             toast('Nilai KD tersimpan. Usulan Kepala Unit tetap tercatat.');
         });
     }
-    /** Discards unsaved KD scores or notes only after confirmation. */
-    async function leaveReview() {
-        const w = reviewWorking,
-            pending =
-                w &&
-                (draftChanged(w) ||
-                    Object.values(w.reviewNotes).some((x) => x.trim()) ||
-                    !!reviewReason());
-        return (
-            !pending ||
-            (await confirm('Buang Nilai KD dan catatan yang belum disimpan?'))
-        );
+    /** Leaving a review keeps its KD scores and notes as a draft; the pending save is sent now. */
+    function leaveReview() {
+        if (reviewWorking) sendDraft(draftKey('review', reviewWorking.personId));
     }
     async function decide(ids, returned = false) {
         if (c.role !== 'kd') return;
@@ -1204,7 +1446,9 @@ export function initFlowAssessments(c, s, link) {
             { label: returned ? 'Kembalikan' : 'Tetapkan Final' },
         );
         if (!answer) return;
+        const keys = rows.map((p) => draftKey('review', p.id));
         return s.api.perform(null, async () => {
+            await Promise.all(keys.map(settleDraft));
             if (!returned && rows.length > 1)
                 await s.api.request('/assessments/bulk-approve', 'POST', {
                     assessments: rows.map((p) => ({
@@ -1222,6 +1466,7 @@ export function initFlowAssessments(c, s, link) {
             }
             selections.clear();
             reviewWorking = null;
+            keys.forEach(forgetDraft);
             await s.refresh();
             close('review-dialog');
             sync();
@@ -1265,8 +1510,10 @@ export function initFlowAssessments(c, s, link) {
                 $('[data-score-error]', reviewMount).hidden = true;
                 updateTotal(reviewMount, reviewWorking.snapshot, reviewWorking);
             }
+            saveReviewDraft();
             return;
         }
+        if (e.target.matches('[data-review-reason]') && reviewWorking) saveReviewDraft();
         if (e.target.matches('[data-measurement]')) {
             const p = s.person(selected);
             if (!editable(p) || !working) return;
@@ -1280,7 +1527,7 @@ export function initFlowAssessments(c, s, link) {
             dirty = true;
             text(document, `[data-measurement-result="${index}"]`, result.message || `Nilai otomatis: ${number(result.score)}`);
             updateTotal($('[data-score-mount]'), s.template(p), working);
-            text(document, '[data-unsent-state]', 'Ada perubahan belum dikirim');
+            saveSheet(p);
         }
         if (e.target.matches('[data-score]')) {
             const p = s.person(selected);
@@ -1288,11 +1535,7 @@ export function initFlowAssessments(c, s, link) {
             working.values[e.target.dataset.score] = e.target.value;
             dirty = true;
             updateTotal($('[data-score-mount]'), s.template(p), working);
-            text(
-                document,
-                '[data-unsent-state]',
-                'Ada perubahan belum dikirim',
-            );
+            saveSheet(p);
         }
         if (
             e.target.dataset.finding &&
@@ -1300,6 +1543,7 @@ export function initFlowAssessments(c, s, link) {
         ) {
             working[e.target.dataset.finding] = e.target.value;
             dirty = true;
+            saveSheet(s.person(selected));
         }
         if (e.target.matches('[data-person-search]')) editor();
         if (e.target.matches('input[data-filter]')) {
@@ -1366,17 +1610,9 @@ export function initFlowAssessments(c, s, link) {
     document.addEventListener('pagination-updated', (e) => {
         if (e.detail.key === 'assessments') updateSelectAll();
     });
-    async function select(id) {
-        if (
-            dirty &&
-            !(await confirm(
-                'Pindah dan buang pengisian yang belum dikirim? Isian tidak disimpan.',
-            ))
-        ) {
-            const mobile = $('[data-mobile-person]');
-            if (mobile) mobile.value = selected;
-            return;
-        }
+    /** Moves to another person; the current sheet stays as a draft and its pending save is sent now. */
+    function select(id) {
+        if (selected) sendDraft(draftKey('score', selected));
         selected = id;
         working = null;
         dirty = false;
@@ -1384,7 +1620,7 @@ export function initFlowAssessments(c, s, link) {
     }
     document.addEventListener('click', async (e) => {
         const pick = e.target.closest('[data-person-pick]');
-        if (pick) await select(pick.dataset.personPick);
+        if (pick) select(pick.dataset.personPick);
         const tab = e.target.closest('[data-people-filter]');
         if (tab) {
             peopleTab = tab.dataset.peopleFilter;
@@ -1412,6 +1648,7 @@ export function initFlowAssessments(c, s, link) {
             if (mode) reviewMode = mode;
             if (scope) returnScope = scope;
             applyReviewMode();
+            saveReviewDraft();
         }
         const action =
             e.target.closest('[data-flow-action]')?.dataset.flowAction;
@@ -1429,7 +1666,8 @@ export function initFlowAssessments(c, s, link) {
                 .map((p) => p.id);
             const next = ids[ids.indexOf(reviewed) + 1] || ids[0];
             if (next) {
-                if (await leaveReview()) review(next);
+                leaveReview();
+                review(next);
             } else {
                 close('review-dialog');
                 toast('Tidak ada pengajuan menunggu pada filter ini.');
@@ -1439,8 +1677,22 @@ export function initFlowAssessments(c, s, link) {
             const rows = s
                 .people(kind)
                 .filter((p) => editable(p) && p.id !== selected);
-            if (rows.length) await select(rows[0].id);
+            if (rows.length) select(rows[0].id);
             else toast('Tidak ada orang berikutnya yang perlu diisi.');
+        }
+        if (action === 'discard-review-draft' && reviewWorking) {
+            const id = reviewWorking.personId;
+            if (
+                !(await confirm(
+                    'Buang draft Nilai KD dan catatan untuk pengajuan ini?',
+                    { label: 'Buang draft' },
+                ))
+            )
+                return;
+            queueDraft('review', id, s.cycleKey, { items: {} });
+            sendDraft(draftKey('review', id));
+            await review(id);
+            toast('Draft dibuang.');
         }
         const p = s.person(selected);
         if (!p) return;
@@ -1472,6 +1724,7 @@ export function initFlowAssessments(c, s, link) {
                 }
             });
             dirty = count > 0;
+            if (count) saveSheet(p);
             editor();
             toast(
                 count
@@ -1512,7 +1765,9 @@ export function initFlowAssessments(c, s, link) {
                 ))
             )
                 return;
-            return s.api.perform(root, async () => {
+            const sheetKey = draftKey('score', p.id);
+            const sent = await s.api.perform(root, async () => {
+                await settleDraft(sheetKey);
                 const current = s.assessment(p.id);
                 const payload = {
                     scores: scorePayload(k.items, working),
@@ -1537,6 +1792,7 @@ export function initFlowAssessments(c, s, link) {
                 }
                 dirty = false;
                 working = null;
+                forgetDraft(sheetKey);
                 await s.refresh();
                 sync();
                 toast(
@@ -1545,6 +1801,24 @@ export function initFlowAssessments(c, s, link) {
                         : 'Nilai Kepala Unit sudah Final.',
                 );
             });
+            // A failed send keeps the sheet as a draft.
+            if (!sent) saveSheet(p);
+            return;
+        }
+        if (action === 'discard-draft' && editable(p)) {
+            if (
+                !(await confirm(
+                    `Buang draft ${p.name}? Isian kembali seperti sebelum diisi.`,
+                    { label: 'Buang draft' },
+                ))
+            )
+                return;
+            queueDraft('score', p.id, s.cycleKey, { items: {} });
+            sendDraft(draftKey('score', p.id));
+            dirty = false;
+            working = null;
+            editor();
+            toast('Draft dibuang.');
         }
         if (
             action === 'cancel-submission' &&
@@ -1588,13 +1862,17 @@ export function initFlowAssessments(c, s, link) {
             }
         }
     });
-    if ($('[data-flow-editor]'))
-        window.addEventListener('beforeunload', (e) => {
-            if (dirty) {
-                e.preventDefault();
-                e.returnValue = '';
-            }
-        });
+    // Pending draft saves go out before the page is left; only a draft that could not be saved warns.
+    window.addEventListener('beforeunload', (e) => {
+        flushDrafts(true);
+        if ([...draftStates.values()].includes('error')) {
+            e.preventDefault();
+            e.returnValue = '';
+        }
+    });
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') flushDrafts(true);
+    });
     const divisions = s.data.divisions.filter(
         (d) => c.role === 'hc' || d.headId === s.actor?.id,
     );

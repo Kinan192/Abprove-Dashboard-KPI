@@ -10,7 +10,8 @@ class NotificationReadRequest extends MutationRequest
     {
         return $this->baseRules() + [
             'cycle_id' => ['required', 'integer', 'exists:assessment_cycles,id'],
-            'keys' => ['sometimes', 'array', 'max:500'],
+            'keys' => ['sometimes', 'prohibits:category', 'array', 'max:500'],
+            'category' => ['sometimes', 'string', 'in:action,reminder,monitor'],
             'keys.*' => ['required', 'string', 'max:160', 'distinct'],
         ];
     }

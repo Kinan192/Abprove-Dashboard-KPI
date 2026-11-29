@@ -166,6 +166,19 @@ export const XL = (() => {
             return `<c r="${ref}"${s}><v>${c.v}</v></c>`;
         return `<c r="${ref}"${s} t="inlineStr"><is><t xml:space="preserve">${x(c.v)}</t></is></c>`;
     }
+    /**
+     * Drop-down lists: `[{ ref: 'C2:C501', list: 'Jabatan!$A$2:$A$700', prompt }]`. Values outside the list are
+     * allowed (with a warning) so a code added later to the source sheet can still be typed.
+     */
+    function validations(list) {
+        if (!list || !list.length) return '';
+        return `<dataValidations count="${list.length}">${list
+            .map(
+                (v) =>
+                    `<dataValidation type="list" allowBlank="1" showInputMessage="${v.prompt ? 1 : 0}" showErrorMessage="1" errorStyle="warning" errorTitle="Kode tidak ada di daftar" error="Tambahkan dulu kodenya di sheet sumber, atau periksa ejaannya." ${v.prompt ? `promptTitle="${x(v.prompt[0])}" prompt="${x(v.prompt[1])}" ` : ''}sqref="${v.ref}"><formula1>${x(v.list)}</formula1></dataValidation>`,
+            )
+            .join('')}</dataValidations>`;
+    }
     function sheetXml(sh, first) {
         const rows = sh.rows
             .map((r, ri) => {
@@ -178,7 +191,7 @@ export const XL = (() => {
             ? `<pane xSplit="${sh.freeze[0]}" ySplit="${sh.freeze[1]}" topLeftCell="${col(sh.freeze[0]) + (sh.freeze[1] + 1)}" activePane="bottomRight" state="frozen"/><selection pane="bottomRight"/>`
             : '';
         return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0" zoomScale="100"${first ? ' tabSelected="1"' : ''} showGridLines="0">${fz}</sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>${sh.cols.map((w, k) => `<col min="${k + 1}" max="${k + 1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${rows}</sheetData>${sh.merges && sh.merges.length ? `<mergeCells count="${sh.merges.length}">${sh.merges.map((m) => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>`;
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0" zoomScale="100"${first ? ' tabSelected="1"' : ''} showGridLines="0">${fz}</sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>${sh.cols.map((w, k) => `<col min="${k + 1}" max="${k + 1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${rows}</sheetData>${sh.merges && sh.merges.length ? `<mergeCells count="${sh.merges.length}">${sh.merges.map((m) => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}${validations(sh.validations)}<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>`;
     }
     /** `title` is the document property; it defaults to a neutral name instead of a fixed year. */
     function build(sheets, { title = 'Penilaian KPI' } = {}) {

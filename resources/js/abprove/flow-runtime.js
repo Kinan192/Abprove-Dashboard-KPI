@@ -16,13 +16,16 @@ export function initFlowRuntime(c, s) {
         for (const [k, v] of Object.entries(extra)) url.searchParams.set(k, v);
         return url.href;
     };
+    // Page links carry the selected period. In-page anchors (`#section`) stay as they are, and a link to a
+    // section of another page keeps its fragment.
     const relink = (anchors) =>
         anchors.forEach((a) => {
-            if (a.closest('[data-cycle-options]')) return;
+            if (a.closest('[data-cycle-options]') || a.getAttribute('href').startsWith('#')) return;
+            const target = new URL(a.href);
             const match = Object.entries(c.links).find(
-                ([, href]) => new URL(href).pathname === new URL(a.href).pathname,
+                ([, href]) => new URL(href).pathname === target.pathname,
             );
-            if (match) a.href = link(match[0]);
+            if (match) a.href = link(match[0]) + target.hash;
         });
     relink($$('a[href]'));
     function renderPeriodLabels() {

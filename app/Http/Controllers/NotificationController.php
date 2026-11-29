@@ -16,10 +16,11 @@ class NotificationController extends Controller
 
     public function index(Request $r): JsonResponse
     {
-        $d = $r->validate(['cycle_id' => ['required', 'integer', 'min:1'], 'page' => ['sometimes', 'integer', 'min:1'], 'per_page' => ['sometimes', 'integer', 'min:1', 'max:100']]);
+        $d = $r->validate(['cycle_id' => ['required', 'integer', 'min:1'], 'page' => ['sometimes', 'integer', 'min:1'], 'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
+            'filter' => ['sometimes', 'string', 'in:'.implode(',', AssessmentTasks::FILTERS)]]);
         $cycle = $this->tasks->cycle($d['cycle_id']) ?? abort(404);
 
-        return ApiJson::page($this->tasks->page($r->attributes->get('access_context'), $cycle, $d['per_page'] ?? 25, $d['page'] ?? 1));
+        return ApiJson::page($this->tasks->page($r->attributes->get('access_context'), $cycle, $d['per_page'] ?? 25, $d['page'] ?? 1, $d['filter'] ?? 'all'));
     }
 
     public function read(NotificationReadRequest $r, MutationRunner $mutations, NotificationReads $reads): JsonResponse
@@ -27,6 +28,6 @@ class NotificationController extends Controller
         $d = $r->validated();
 
         return response()->json($mutations->run($r, $d, 'notifications.read', fn () => null,
-            fn ($ctx) => $reads->markRead($ctx, (int) $d['cycle_id'], $d['keys'] ?? null)));
+            fn ($ctx) => $reads->markRead($ctx, (int) $d['cycle_id'], $d['keys'] ?? null, $d['category'] ?? null)));
     }
 }

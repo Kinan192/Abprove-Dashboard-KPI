@@ -36,11 +36,16 @@ Seluruh route bisnis memakai web/CSRF, guard Better Auth, konteks role (`context
 
 Untuk semua role assessment (`/{unit|division|hc}/data/...`):
 
-- `workspace?page=<profil>&only[]=…`: DTO terikat scope; section dan jendela bulan mengikuti profil halaman (`AbproveDesign::WORKSPACE_PROFILES`).
+- `workspace?page=<profil>&only[]=…`: DTO terikat scope; section dan jendela bulan mengikuti profil halaman (`AbproveDesign::WORKSPACE_PROFILES`). Profil `kerja` membawa section `drafts`: draft milik pengguna (KU/KD) pada periode terbuka, sehingga draft termuat tanpa request tambahan.
 - `dashboard?cycle=YYYY-MM`: ringkasan dashboard teragregasi SQL (metrik dan pembanding bulan lalu, ketuntasan, sebaran nilai, tugas, jadwal periode UTC beserta perpanjangan, progres per divisi/unit/staf).
 - `insights?cycle_id=…`: data halaman laporan/analitik (status per unit, progres divisi, skor, temuan, peringkat).
 - `report-export?period=month|quarter|semester|year&year=…[&index=…]`: data ekspor periode; `items` dan `definitions` berupa baris posisional yang di-stream.
-- `notifications?cycle_id=…` (berpaginasi).
+- `notifications?cycle_id=…&filter=all|unread|action|reminder|monitor` (berpaginasi). Setiap baris punya kategori:
+  - `action`: perlu tindakan akun ini, misalnya pengajuan dikembalikan (KU), pengajuan menunggu keputusan (KD), permintaan perpanjangan (Super HC), atau keputusan/pemberian perpanjangan (KU/KD);
+  - `reminder`: penilaian sendiri yang belum diisi (KU/KD);
+  - `monitor`: progres organisasi (Super HC).
+
+  Ringkasan di workspace (`notifications`) memuat item `action` terbaru, total per kategori/status/jenis (`groups`), dan `unread` untuk lonceng: item `action` yang belum dibaca ditambah satu per kelompok pengingat yang belum dibaca.
 - `assessments/{id}/timeline` dan `assessment-history?cycle_id=…&employee_id|subject_user_id=…`: riwayat penilaian.
 
 Khusus Super HC (`/hc/data/...`): `activities` (berpaginasi) dan `activities/{id}`, `extensions?cycle=YYYY-MM`, `kpi-workspace?cycle=YYYY-MM[&include_assessments=1|&only=patterns]` (dokumen KPI & Periode: `periods`, `patterns`, `patternAssignments`, kesiapan, KPI lama yang dapat dikonversi), dan `organization/{divisions|units|positions|employees}/{id}` (riwayat kepala/penempatan).
@@ -54,10 +59,20 @@ Admin (`/admin/data/...`): `accounts` (berpaginasi), `logs/{audit|login|email}` 
 - **Super HC:**
   - Organisasi: `POST/PATCH/DELETE organization/{resource}[/{id}]`.
   - Staf: `employees/import-preview` + `employees/import`, `employees/transfer-preview` + `employees/transfer`.
+    - Impor menerima `rows` (sheet Staf) dan `masters` (sheet Jabatan, Divisi dan Unit dari template XLSX).
+    - Kode master yang belum ada dibuat dalam transaksi yang sama, berurutan jabatan, divisi, lalu unit. Divisi dan unit baru wajib menyertakan `head` (NIP login atau email akun kepala yang belum memimpin area lain).
+    - Kode yang sudah ada tidak diubah.
+    - File boleh berisi master saja tanpa staf.
   - Kepala: `heads/reassign-preview` + `heads/reassign`.
   - KPI & Periode: `PUT kpi-workspace`, `kpi-workspace/import-preview` + `kpi-workspace/import`.
   - Periode dan perpanjangan: `cycles/{id}/close`, `extensions/grant`, `extensions/{id}/approve|reject`.
-- **Semua role:** `POST notifications/read`, `POST profile`.
+- **Draft pengisian nilai (KU dan KD):**
+  - `PUT assessment-drafts` (simpan otomatis) dan `DELETE assessment-drafts` (buang draft), body `{cycle_id, kind: score|review, subject_id[, payload]}`.
+  - Draft `score` = lembar yang belum dikirim (KU untuk staf, KD untuk Kepala Unit). Draft `review` = Nilai KD, catatan KPI dan catatan umum KD pada pengajuan staf.
+  - Draft hanya milik penulisnya, bukan bagian dari penilaian, riwayat, audit maupun laporan.
+  - Server memeriksa scope orang yang dinilai dan menolak draft untuk lembar yang sudah dikirim.
+  - Draft dihapus otomatis saat lembar dikirim atau diajukan ulang, atau saat pengajuan disetujui, dikoreksi, dikembalikan atau dibatalkan.
+- **Semua role:** `POST notifications/read` (semua, `keys[]` tertentu, atau satu `category`), `POST profile`.
 - **Admin:** `POST/PATCH/DELETE accounts[/{id}]`, `POST reminders`, `PUT reminders/settings`, `POST profile`.
 
-Tidak ada endpoint draft/start/submit parsial/publish terpisah atau finalisasi HC. Master KPI lama (`kpi-templates` CRUD, `/hc/import`) dan CRUD periode (`/hc/cycles`) sudah dihapus; KPI dan periode dikelola lewat `kpi-workspace`.
+Selain draft pribadi di atas, tidak ada endpoint start/submit parsial/publish terpisah atau finalisasi HC. Master KPI lama (`kpi-templates` CRUD, `/hc/import`) dan CRUD periode (`/hc/cycles`) sudah dihapus; KPI dan periode dikelola lewat `kpi-workspace`.

@@ -14,18 +14,18 @@ class NotificationReads
     public function __construct(private AssessmentTasks $tasks, private AuditWriter $audit) {}
 
     /**
-     * Marks the given task keys (or every current task of the cycle when `$keys` is null) as read.
+     * Marks the given task keys (or every current task of the cycle, or of one category, when `$keys` is null) as read.
      *
      * @param  ?list<string>  $keys
      * @return array{read_count: int}
      */
-    public function markRead(AccessContext $ctx, int $cycleId, ?array $keys): array
+    public function markRead(AccessContext $ctx, int $cycleId, ?array $keys, ?string $category = null): array
     {
         $cycle = $this->tasks->cycle($cycleId);
         if ($keys !== null && ! $this->tasks->contains($ctx, $cycle, $keys)) {
             throw new BusinessRule('NOTIFICATION_OUT_OF_SCOPE', 'Notifikasi di luar tugas akun.', 422);
         }
-        $keys ??= $this->tasks->keys($ctx, $cycle);
+        $keys ??= $this->tasks->keys($ctx, $cycle, $category);
         $now = now();
         foreach (array_chunk($keys, 500) as $chunk) {
             DB::table('notification_reads')->upsert(

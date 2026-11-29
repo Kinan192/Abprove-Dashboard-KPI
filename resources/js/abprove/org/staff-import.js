@@ -6,6 +6,23 @@ import { MAX_BATCH, monthLabel } from './shared';
 const COLUMNS = ['nip', 'nama_lengkap', 'kode_jabatan', 'kode_unit', 'bulan_efektif'];
 const MAX_BYTES = 2 * 1024 * 1024;
 const byName = (a, b) => a.name.localeCompare(b.name, 'id');
+/** Empty rows below the listed masters of the XLSX template, for new entries typed by hand. */
+const FREE_ROWS = 200;
+/** Master sheets of EmployeeImport::MASTERS: preview key, sheet name, label. */
+const MASTER_SHEETS = [
+    ['divisions', 'Divisi', 'divisi'],
+    ['units', 'Unit', 'unit'],
+    ['positions', 'Jabatan', 'jabatan'],
+];
+const GUIDE = [
+    '1. Sheet Staf: satu baris per staf. Kolom nip dan nama_lengkap wajib. kode_jabatan dan kode_unit dipilih dari daftar (dropdown). bulan_efektif ditulis TTTT-BB, misalnya 2026-12; kosong berarti bulan berjalan.',
+    '2. Jabatan, unit atau divisi yang belum ada di aplikasi: tambahkan barisnya di sheet Jabatan, Unit atau Divisi. Isi kode unik (maksimal 32 karakter tanpa spasi, misalnya UNIT-IT) dan namanya. Unit baru wajib mengisi kode_divisi dari sheet Divisi.',
+    '3. Kode yang sudah ada di aplikasi tidak diubah. Kode baru dibuat otomatis saat impor, sebelum staf disimpan.',
+    '4. Boleh mengimpor sheet Divisi, Unit dan Jabatan saja tanpa staf, misalnya untuk menyiapkan seluruh unit lebih dulu.',
+    '5. Divisi dan unit baru wajib punya kepala: isi akun_kepala dengan email atau NIP login akun Kepala Divisi/Kepala Unit yang dibuat Admin dan belum memimpin area lain (daftarnya di sheet Akun Kepala). Kolom akun_kepala pada baris yang sudah ada hanya informasi; penggantian kepala dilakukan lewat menu Struktur & Staf.',
+    '6. Unggah file di Struktur & Staf > Impor staf. Periksa pratinjau; tidak ada data yang disimpan sampai Anda menekan Impor.',
+    '7. Jangan mengubah nama sheet maupun baris judul kolom, dan gunakan teks biasa, bukan formula.',
+];
 
 function save(content, name, type) {
     const url = URL.createObjectURL(new Blob([content], { type })),
@@ -40,14 +57,31 @@ export function initStaffImport(s) {
         $('[data-form-error]', form).hidden = true;
     }
 
+    /**
+     * XLSX template: Staf (imported rows) plus the master sheets Jabatan, Unit and Divisi listing the active
+     * codes, each with free rows for new entries (created on import), drop-downs to the master codes and a
+     * Petunjuk sheet. The CSV template only has the staff header and references existing codes.
+     */
     async function template(format) {
         if (format === 'csv') return save(`\uFEFF${COLUMNS.join(',')}\r\n`, 'Template-Impor-Staf.csv', 'text/csv;charset=utf-8');
         const { XL } = await import('../xlsx');
         const head = (labels) => labels.map((v) => ({ v, s: XL.ST.headL })),
             text = (v) => ({ v, s: XL.ST.text }),
-            cell = (v) => ({ v, s: XL.ST.txt });
+            free = (width) => Array.from({ length: FREE_ROWS }, () => Array.from({ length: width }, () => text(null)));
         const positions = s.data.positions.filter((p) => p.active).sort(byName),
-            units = s.data.units.filter((u) => u.active && s.division(u.divisionId)?.active).sort(byName);
+            divisions = s.data.divisions.filter((d) => d.active).sort(byName),
+            units = s.data.units.filter((u) => u.active && s.division(u.divisionId)?.active).sort(byName),
+            heads = s.data.accounts.filter((a) => a.active && ['kd', 'ku'].includes(a.role)).sort(byName),
+            login = (id) => {
+                const account = s.data.accounts.find((a) => a.id === id);
+                return account?.nip || account?.email || null;
+            },
+            area = (account) =>
+                account.role === 'kd'
+                    ? s.data.divisions.find((d) => d.active && d.headId === account.id)?.name
+                    : s.data.units.find((u) => u.active && u.headId === account.id)?.name;
+        const last = (count) => count + FREE_ROWS + 1,
+            staffEnd = MAX_BATCH + 1;
         const sheets = [
             {
                 name: 'Staf',
@@ -55,84 +89,209 @@ export function initStaffImport(s) {
                 freeze: [0, 1],
                 // Pre-formatted as text so NIP keeps leading zeros and the month is not turned into a date.
                 rows: [head(COLUMNS), ...Array.from({ length: MAX_BATCH }, () => COLUMNS.map(() => text(null)))],
+                validations: [
+                    {
+                        ref: `C2:C${staffEnd}`,
+                        list: `Jabatan!$A$2:$A$${last(positions.length)}`,
+                        prompt: ['Kode jabatan', 'Pilih dari sheet Jabatan. Jabatan baru: tambahkan dulu di sheet Jabatan.'],
+                    },
+                    {
+                        ref: `D2:D${staffEnd}`,
+                        list: `Unit!$A$2:$A$${last(units.length)}`,
+                        prompt: ['Kode unit', 'Pilih dari sheet Unit. Unit baru: tambahkan dulu di sheet Unit.'],
+                    },
+                ],
             },
             {
                 name: 'Jabatan',
-                cols: [34, 40],
+                cols: [26, 44],
                 freeze: [0, 1],
-                rows: [head(['kode_jabatan', 'nama_jabatan']), ...positions.map((p) => [text(p.code), cell(p.name)])],
+                rows: [head(['kode_jabatan', 'nama_jabatan']), ...positions.map((p) => [text(p.code), text(p.name)]), ...free(2)],
             },
             {
                 name: 'Unit',
-                cols: [34, 36, 32],
+                cols: [26, 40, 26, 34],
                 freeze: [0, 1],
-                rows: [head(['kode_unit', 'nama_unit', 'divisi']), ...units.map((u) => [text(u.code), cell(u.name), cell(s.division(u.divisionId)?.name)])],
+                rows: [
+                    head(['kode_unit', 'nama_unit', 'kode_divisi', 'akun_kepala']),
+                    ...units.map((u) => [text(u.code), text(u.name), text(s.division(u.divisionId)?.code), text(login(u.headId))]),
+                    ...free(4),
+                ],
+                validations: [
+                    {
+                        ref: `C2:C${last(units.length)}`,
+                        list: `Divisi!$A$2:$A$${last(divisions.length)}`,
+                        prompt: ['Kode divisi', 'Pilih dari sheet Divisi. Divisi baru: tambahkan dulu di sheet Divisi.'],
+                    },
+                    {
+                        ref: `D2:D${last(units.length)}`,
+                        list: `'Akun Kepala'!$A$2:$A$${heads.length + 1}`,
+                        prompt: ['Akun kepala unit', 'Wajib untuk unit baru: email atau NIP login akun Kepala Unit yang belum memimpin unit lain (lihat sheet Akun Kepala).'],
+                    },
+                ],
+            },
+            {
+                name: 'Divisi',
+                freeze: [0, 1],
+                cols: [26, 44, 34],
+                rows: [head(['kode_divisi', 'nama_divisi', 'akun_kepala']), ...divisions.map((d) => [text(d.code), text(d.name), text(login(d.headId))]), ...free(3)],
+                validations: [
+                    {
+                        ref: `C2:C${last(divisions.length)}`,
+                        list: `'Akun Kepala'!$A$2:$A$${heads.length + 1}`,
+                        prompt: ['Akun kepala divisi', 'Wajib untuk divisi baru: email atau NIP login akun Kepala Divisi yang belum memimpin divisi lain (lihat sheet Akun Kepala).'],
+                    },
+                ],
+            },
+            {
+                name: 'Akun Kepala',
+                cols: [36, 34, 22, 18, 34],
+                freeze: [0, 1],
+                rows: [
+                    head(['email', 'nama', 'nip_login', 'role', 'memimpin']),
+                    ...heads.map((a) => [
+                        text(a.email),
+                        text(a.name),
+                        text(a.nip || null),
+                        text(a.role === 'kd' ? 'Kepala Divisi' : 'Kepala Unit'),
+                        text(area(a) || 'Belum ditunjuk'),
+                    ]),
+                ],
+            },
+            {
+                name: 'Petunjuk',
+                cols: [120],
+                rows: [
+                    [{ v: 'Petunjuk pengisian template impor staf', s: XL.ST.title }],
+                    null,
+                    ...GUIDE.map((line) => [{ v: line, s: XL.ST.txt }]),
+                ],
             },
         ];
         save(XL.build(sheets, { title: 'Template Impor Staf' }), 'Template-Impor-Staf.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     }
 
-    function render() {
-        const { total, ready, blocked } = preview.summary;
-        root.replaceChildren(node('p', `${total} baris · ${ready} siap · ${blocked} bermasalah`, 'notice'));
-        if (blocked) {
-            const box = node('p', 'Perbaiki baris bermasalah lalu unggah ulang. Tidak ada staf yang disimpan sebelum semua baris valid.', 'notice notice-error');
-            box.setAttribute('role', 'alert');
-            root.append(box);
-        }
-        const columns = ['Baris', 'NIP', 'Nama', 'Jabatan', 'Unit', 'Mulai', 'Status'],
-            table = node('table', null, 'data-table'),
+    /** "2 divisi, 5 unit" of the masters the import creates. */
+    function newMasters() {
+        const fresh = preview.summary.new || {};
+        return MASTER_SHEETS.filter(([key]) => fresh[key]).map(([key, , label]) => `${fresh[key]} ${label}`);
+    }
+
+    function table(columns, rows) {
+        const element = node('table', null, 'data-table'),
             thead = node('thead'),
             head = node('tr'),
             tbody = node('tbody');
         head.append(...columns.map((label) => node('th', label)));
         thead.append(head);
-        const rows = [...preview.rows].sort((a, b) => (b.errors.length > 0) - (a.errors.length > 0) || a.line - b.line);
-        for (const row of rows) {
-            const tr = node('tr'),
-                state = node('td');
-            if (row.errors.length) {
-                const issues = node('ul', null, 'org-issues');
-                issues.append(...row.errors.map((message) => node('li', message)));
-                state.append(issues);
-                tr.dataset.blocked = '';
-            } else {
-                const ok = node('span', 'Siap', 'status');
-                ok.dataset.status = 'Aktif';
-                state.append(ok);
-            }
-            tr.append(
-                node('td', String(row.line), 'num'),
-                node('td', row.nip || '-'),
-                node('td', row.fullName || '-'),
-                node('td', row.positionName || row.positionCode || '-'),
-                node('td', row.unitName ? `${row.unitName} · ${row.divisionName}` : row.unitCode || '-'),
-                node('td', /^\d{4}-\d{2}$/.test(row.effectiveMonth) ? monthLabel(row.effectiveMonth) : row.effectiveMonth || '-'),
-                state,
-            );
-            columns.forEach((label, i) => (tr.cells[i].dataset.label = label));
+        for (const cells of rows) {
+            const tr = node('tr');
+            cells.forEach((cell, i) => {
+                const td = cell instanceof Node ? node('td') : node('td', cell ?? '-');
+                if (cell instanceof Node) td.append(cell);
+                td.dataset.label = columns[i];
+                tr.append(td);
+            });
             tbody.append(tr);
         }
-        table.append(thead, tbody);
+        element.append(thead, tbody);
         const wrap = node('div', null, 'table-wrap org-preview-table');
-        wrap.append(table);
-        root.append(wrap);
+        wrap.append(element);
+        return wrap;
+    }
+
+    function state(errors, ok, notes = []) {
+        if (errors.length) {
+            const issues = node('ul', null, 'org-issues');
+            issues.append(...errors.map((message) => node('li', message)));
+            return issues;
+        }
+        const wrap = node('div'),
+            badge = node('span', ok, 'status');
+        badge.dataset.status = 'Aktif';
+        wrap.append(badge);
+        if (notes.length) wrap.append(...notes.map((note) => node('p', note, 'mt-1 text-xs text-muted')));
+        return wrap;
+    }
+
+    function render() {
+        const { total, ready, blocked, masterBlocked } = preview.summary,
+            created = newMasters();
+        root.replaceChildren(
+            node('p', `${total} staf · ${ready} siap · ${blocked} bermasalah${created.length ? ` · baru: ${created.join(', ')}` : ''}`, 'notice'),
+        );
+        if (blocked || masterBlocked) {
+            const box = node('p', 'Perbaiki baris bermasalah lalu unggah ulang. Tidak ada data yang disimpan sebelum semua baris valid.', 'notice notice-error');
+            box.setAttribute('role', 'alert');
+            root.append(box);
+        }
+        // Masters: new rows, and existing rows with a problem or a note; unchanged existing rows are not listed.
+        const masters = MASTER_SHEETS.flatMap(([key, sheet]) =>
+            (preview.masters?.[key] || [])
+                .filter((r) => r.status === 'new' || r.errors.length || r.notes.length)
+                .map((r) => ({ ...r, sheet })),
+        );
+        if (masters.length) {
+            root.append(node('p', 'Divisi, unit dan jabatan', 'text-sm font-semibold'));
+            root.append(
+                table(
+                    ['Sheet', 'Baris', 'Kode', 'Nama', 'Status'],
+                    masters
+                        .sort((a, b) => (b.errors.length > 0) - (a.errors.length > 0))
+                        .map((r) => [
+                            r.sheet,
+                            String(r.line),
+                            r.code || '-',
+                            [r.name || '-', r.sheet === 'Unit' ? r.divisionName : null, r.headName ? `kepala ${r.headName}` : null]
+                                .filter(Boolean)
+                                .join(' · '),
+                            state(r.errors, r.status === 'new' ? 'Baru' : 'Sudah ada', r.notes),
+                        ]),
+                ),
+            );
+        }
+        if (preview.rows.length) {
+            if (masters.length) root.append(node('p', 'Staf', 'text-sm font-semibold'));
+            const rows = [...preview.rows].sort((a, b) => (b.errors.length > 0) - (a.errors.length > 0) || a.line - b.line);
+            root.append(
+                table(
+                    ['Baris', 'NIP', 'Nama', 'Jabatan', 'Unit', 'Mulai', 'Status'],
+                    rows.map((row) => [
+                        String(row.line),
+                        row.nip || '-',
+                        row.fullName || '-',
+                        `${row.positionName || row.positionCode || '-'}${row.newPosition ? ' (baru)' : ''}`,
+                        `${row.unitName ? `${row.unitName}${row.divisionName ? ` · ${row.divisionName}` : ''}` : row.unitCode || '-'}${row.newUnit ? ' (baru)' : ''}`,
+                        /^\d{4}-\d{2}$/.test(row.effectiveMonth) ? monthLabel(row.effectiveMonth) : row.effectiveMonth || '-',
+                        state(row.errors, 'Siap'),
+                    ]),
+                ),
+            );
+        }
         submit.disabled = !preview.valid;
-        submit.textContent = preview.valid ? `Impor ${ready} staf` : 'Impor';
+        submit.textContent = !preview.valid ? 'Impor' : ready ? `Impor ${ready} staf` : `Simpan ${created.join(', ')}`;
     }
 
     /** Row errors found again at commit (data changed after preview) replace the preview state. */
     function markErrors(errors) {
+        const clean = (messages) => messages.map((m) => m.replace(/^(Sheet \S+ baris|Baris) \d+: /, ''));
         const byLine = new Map(
             Object.entries(errors)
                 .filter(([key]) => /^rows\.\d+$/.test(key))
-                .map(([key, messages]) => [+key.slice(5), messages.map((m) => m.replace(/^Baris \d+: /, ''))]),
+                .map(([key, messages]) => [+key.slice(5), clean(messages)]),
         );
-        if (!preview || !byLine.size) return;
+        const masters = Object.entries(errors).filter(([key]) => /^masters\.\w+\.\d+$/.test(key));
+        if (!preview || (!byLine.size && !masters.length)) return;
         preview.rows.forEach((row) => (row.errors = byLine.get(row.line) || row.errors));
-        const blocked = preview.rows.filter((row) => row.errors.length).length;
-        preview.summary = { total: preview.rows.length, ready: preview.rows.length - blocked, blocked };
-        preview.valid = !blocked;
+        for (const [key, messages] of masters) {
+            const [, resource, line] = key.split('.');
+            const row = preview.masters?.[resource]?.find((r) => r.line === +line);
+            if (row) row.errors = clean(messages);
+        }
+        const blocked = preview.rows.filter((row) => row.errors.length).length,
+            masterBlocked = MASTER_SHEETS.flatMap(([key]) => preview.masters?.[key] || []).filter((r) => r.errors.length).length;
+        preview.summary = { ...preview.summary, total: preview.rows.length, ready: preview.rows.length - blocked, blocked, masterBlocked };
+        preview.valid = !blocked && !masterBlocked;
         render();
     }
 
@@ -167,17 +326,30 @@ export function initStaffImport(s) {
             unit_code: unitCode,
             effective_month: effectiveMonth,
         }));
+        const masters = Object.fromEntries(
+            MASTER_SHEETS.map(([key]) => [
+                key,
+                (preview.masters?.[key] || []).map(({ line, code, name, divisionCode, head }) => ({
+                    line,
+                    code,
+                    name,
+                    ...(key === 'units' ? { division_code: divisionCode } : {}),
+                    ...(key === 'positions' ? {} : { head: head ?? '' }),
+                })),
+            ]),
+        );
         const done = await s.api.perform(form, async () => {
             let result;
             try {
-                result = await s.api.request('/employees/import', 'POST', { request_id: requestId, rows, confirmed: true });
+                result = await s.api.request('/employees/import', 'POST', { request_id: requestId, rows, masters, confirmed: true });
             } catch (e) {
                 if (e.status === 422 && e.details?.errors) markErrors(e.details.errors);
                 throw e;
             }
             close('staff-import-dialog');
             await s.refresh();
-            toast(`${result.data.imported} staf diimpor.`);
+            const created = MASTER_SHEETS.filter(([key]) => result.data.created?.[key]).map(([key, , label]) => `${result.data.created[key]} ${label}`);
+            toast(`${result.data.imported} staf diimpor${created.length ? `; dibuat: ${created.join(', ')}` : ''}.`);
         });
         // perform() re-enables form buttons; keep Impor disabled when the commit found new row errors.
         if (!done) submit.disabled = !preview?.valid;

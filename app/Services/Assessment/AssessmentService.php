@@ -99,6 +99,7 @@ class AssessmentService
             $this->finalize($ctx, $a);
             $a->save();
         }
+        AssessmentDrafts::discard($cycle->id, $a->assessment_kind, (int) $p->id, ['score']);
         $result = $a->fresh()->load('items')->toArray();
         $this->audit->record($ctx, 'assessment', $a->id, $heads ? 'assessment.head.final' : 'assessment.submitted', null, $result);
         $this->history->record($ctx, $heads ? 'head_finalized' : 'submitted', null, $result, ['request_id' => $data['request_id'] ?? null]);
@@ -141,6 +142,8 @@ class AssessmentService
         }
         $before = $a->load('items')->toArray();
         $notes = [];
+        // The division head's review drafts end with this change; a resubmission also ends the unit head's sheet draft.
+        AssessmentDrafts::discard((int) $a->cycle_id, 'member', (int) $a->employee_id, $action === 'resubmit' ? ['score', 'review'] : ['review']);
         if ($action === 'withdraw') {
             $this->status($a, 'submitted');
             $a->items()->delete();
