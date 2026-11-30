@@ -6,6 +6,7 @@ use App\Exceptions\BusinessRule;
 use App\Models\User;
 use App\Services\Audit\AuditWriter;
 use App\Services\IdentityAccess\AccessContext;
+use App\Support\Like;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -31,7 +32,7 @@ class AccountService
             ->leftJoin('units as un', 'un.id', '=', 's.unit_id')
             ->leftJoin('divisions as d', 'd.id', '=', DB::raw('COALESCE(s.division_id, un.division_id)'))
             ->when($filters['search'] ?? null, fn ($q, $s) => $q->where(fn ($q) => $q
-                ->where('u.name', 'like', "%{$s}%")->orWhere('u.email', 'like', "%{$s}%")->orWhere('u.login_nip', 'like', "%{$s}%")))
+                ->where('u.name', 'like', Like::contains($s))->orWhere('u.email', 'like', Like::contains($s))->orWhere('u.login_nip', 'like', Like::contains($s))))
             ->when($filters['role'] ?? null, fn ($q, $role) => $q->where('u.role_key', $role))
             ->when(isset($filters['status']), fn ($q) => $q->where('u.is_active', $filters['status'] === 'active'))
             ->orderBy('u.name')

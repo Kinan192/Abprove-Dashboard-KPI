@@ -394,8 +394,9 @@ class IntegratedKpiWorkspace
                 'positive' => $assessment->positive_finding ?? '', 'negative' => $assessment->negative_finding ?? '', 'finalTotal' => $assessment->status === 'final' ? (float) $assessment->total_score_raw : null,
                 // Stored total (effective scores) of a saved assessment; the client never recomputes a corrected proposal.
                 'total' => $assessment->total_score_raw === null ? null : (float) $assessment->total_score_raw,
-                'completedBy' => $assessment->finalized_by_name_snapshot ?? $finalizers[$assessment->finalized_by] ?? null,
-                'completedByCurrentName' => $assessment->finalized_by_name_snapshot === null && isset($finalizers[$assessment->finalized_by]), 'categorySnapshot' => $categories];
+                // finalized_by is null until Final; a null key is never used as an offset (deprecated in PHP 8.5).
+                'completedBy' => $assessment->finalized_by_name_snapshot ?? ($assessment->finalized_by === null ? null : $finalizers[$assessment->finalized_by] ?? null),
+                'completedByCurrentName' => $assessment->finalized_by_name_snapshot === null && $assessment->finalized_by !== null && isset($finalizers[$assessment->finalized_by]), 'categorySnapshot' => $categories];
         }
         if (($period['status'] ?? '') === 'open') {
             $patterns = array_column($data['patterns'], null, 'id');

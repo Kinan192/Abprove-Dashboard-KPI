@@ -3,6 +3,7 @@
 namespace App\Services\Admin;
 
 use App\Services\Audit\ActorSnapshot;
+use App\Support\Like;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
@@ -52,10 +53,10 @@ class LogService
     private function audit(array $f): Builder
     {
         return DB::table('audit_events as a')->leftJoin('users as u', 'u.id', '=', 'a.actor_user_id')
-            ->when($f['search'] ?? null, fn ($q, $s) => $q->where(fn ($q) => $q->where('a.actor_name_snapshot', 'like', "%{$s}%")->orWhere('u.name', 'like', "%{$s}%")
-                ->orWhere('a.action', 'like', "%{$s}%")->orWhere('a.reason', 'like', "%{$s}%")))
+            ->when($f['search'] ?? null, fn ($q, $s) => $q->where(fn ($q) => $q->where('a.actor_name_snapshot', 'like', Like::contains($s))->orWhere('u.name', 'like', Like::contains($s))
+                ->orWhere('a.action', 'like', Like::contains($s))->orWhere('a.reason', 'like', Like::contains($s))))
             ->when($f['role'] ?? null, fn ($q, $role) => $q->where('a.actor_role_key', $role))
-            ->when($f['action'] ?? null, fn ($q, $action) => $q->where('a.action', 'like', $action.'%'))
+            ->when($f['action'] ?? null, fn ($q, $action) => $q->where('a.action', 'like', Like::startsWith($action)))
             ->tap(fn ($q) => $this->period($q, 'a.recorded_at', $f))
             ->orderByDesc('a.id')
             ->select('a.id', 'a.action', 'a.subject_type', 'a.subject_id', 'a.reason', 'a.actor_role_key', 'a.recorded_at', DB::raw(ActorSnapshot::AUDIT_NAME_SQL.' as actor_name'), DB::raw(self::SUMMARY));
@@ -64,8 +65,8 @@ class LogService
     private function logins(array $f): Builder
     {
         return DB::table('login_events as l')->leftJoin('users as u', 'u.id', '=', 'l.user_id')
-            ->when($f['search'] ?? null, fn ($q, $s) => $q->where(fn ($q) => $q->where('l.identifier', 'like', "%{$s}%")
-                ->orWhere('u.name', 'like', "%{$s}%")->orWhere('l.ip_address', 'like', "%{$s}%")))
+            ->when($f['search'] ?? null, fn ($q, $s) => $q->where(fn ($q) => $q->where('l.identifier', 'like', Like::contains($s))
+                ->orWhere('u.name', 'like', Like::contains($s))->orWhere('l.ip_address', 'like', Like::contains($s))))
             ->when($f['event'] ?? null, fn ($q, $event) => $q->where('l.event', $event))
             ->when($f['role'] ?? null, fn ($q, $role) => $q->where('u.role_key', $role))
             ->tap(fn ($q) => $this->period($q, 'l.occurred_at', $f))
@@ -77,8 +78,8 @@ class LogService
     {
         return DB::table('reminder_emails as m')->join('users as r', 'r.id', '=', 'm.recipient_user_id')
             ->leftJoin('users as s', 's.id', '=', 'm.sent_by')->join('assessment_cycles as c', 'c.id', '=', 'm.cycle_id')
-            ->when($f['search'] ?? null, fn ($q, $s) => $q->where(fn ($q) => $q->where('r.name', 'like', "%{$s}%")
-                ->orWhere('m.recipient_email', 'like', "%{$s}%")->orWhere('m.subject', 'like', "%{$s}%")))
+            ->when($f['search'] ?? null, fn ($q, $s) => $q->where(fn ($q) => $q->where('r.name', 'like', Like::contains($s))
+                ->orWhere('m.recipient_email', 'like', Like::contains($s))->orWhere('m.subject', 'like', Like::contains($s))))
             ->when($f['status'] ?? null, fn ($q, $status) => $q->where('m.status', $status))
             ->when($f['role'] ?? null, fn ($q, $role) => $q->where('m.recipient_role', $role))
             ->tap(fn ($q) => $this->period($q, 'm.created_at', $f))

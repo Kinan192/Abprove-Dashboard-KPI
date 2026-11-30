@@ -4,6 +4,7 @@ namespace App\Services\Reporting;
 
 use App\Queries\ScopedRecords;
 use App\Services\IdentityAccess\AccessContext;
+use App\Support\Like;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -78,7 +79,7 @@ class Insights
             ->when(isset($filters['division_id']), fn ($q) => $q->where('division_id', $filters['division_id']))
             ->when(isset($filters['kind']), fn ($q) => $q->where('assessment_kind', $filters['kind']))
             ->when(isset($filters['template_id']), fn ($q) => $q->where('kpi_template_id', $filters['template_id']))
-            ->when(isset($filters['search']), fn ($q) => $q->where(fn ($q) => $q->where('employee_name_snapshot', 'like', '%'.$filters['search'].'%')->orWhere('nip_snapshot', 'like', '%'.$filters['search'].'%')));
+            ->when(isset($filters['search']), fn ($q) => $q->where(fn ($q) => $q->where('employee_name_snapshot', 'like', Like::contains($filters['search']))->orWhere('nip_snapshot', 'like', Like::contains($filters['search']))));
     }
 
     /** Roster subjects of the month without an assessment in the actor scope, filtered like assessments. */
@@ -89,8 +90,8 @@ class Insights
                 ->where('assessment_kind', $head ? 'unit_head' : 'member')->whereColumn($head ? 'assessments.subject_user_id' : 'assessments.employee_id', 'e.id'))
             ->when(isset($filters['unit_id']), fn ($q) => $q->where('u.id', $filters['unit_id']))
             ->when(isset($filters['division_id']), fn ($q) => $q->where('d.id', $filters['division_id']))
-            ->when(isset($filters['search']), fn ($q) => $q->where(fn ($q) => $q->where($head ? 'e.name' : 'e.full_name', 'like', '%'.$filters['search'].'%')
-                ->orWhere($head ? 'e.login_nip' : 'e.nip', 'like', '%'.$filters['search'].'%')));
+            ->when(isset($filters['search']), fn ($q) => $q->where(fn ($q) => $q->where($head ? 'e.name' : 'e.full_name', 'like', Like::contains($filters['search']))
+                ->orWhere($head ? 'e.login_nip' : 'e.nip', 'like', Like::contains($filters['search']))));
         if (isset($filters['template_id'])) {
             // Unassessed subjects match a template filter through the area the template covers.
             $level = $head ? 'division' : 'unit';

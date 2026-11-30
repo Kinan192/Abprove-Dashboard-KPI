@@ -35,6 +35,9 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(fn (Request $r) => $r->expectsJson());
+        // Business rule refusals (duplicate, stale version, closed period…) are answered to the user with a 4xx
+        // message; they are expected outcomes, not server errors, so they are not written to the error log.
+        $exceptions->dontReport([BusinessRule::class]);
         $exceptions->render(function (BusinessRule $e, Request $r) {
             if (! $r->expectsJson()) {
                 return response()->view('errors.business', ['message' => $e->getMessage(), 'status' => $e->httpStatus], $e->httpStatus);

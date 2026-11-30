@@ -26,8 +26,8 @@ Hasilnya `dist/abprove-deploy.zip`: aset sudah dibuild, `vendor` tanpa paket pen
 
 cPanel › **Select PHP Version**:
 
-1. Pilih versi **8.3** (atau 8.4), tekan **Set as current**.
-2. Tab **Extensions**: pastikan tercentang `bcmath`, `curl`, `dom`, `fileinfo`, `intl`, `mbstring`, `mysqlnd`, `nd_pdo_mysql` (atau `pdo_mysql`), `opcache`, `openssl`, `xml`, `zip`.
+1. Pilih versi **8.5** (atau yang lebih baru bila tersedia), tekan **Set as current**. Aplikasi mendukung PHP 8.3 ke atas; 8.5 dipakai di produksi karena masih menerima pembaruan keamanan paling lama.
+2. Tab **Extensions**: pastikan tercentang `bcmath`, `curl`, `dom`, `fileinfo`, `intl`, `mbstring`, `mysqlnd`, `nd_pdo_mysql` (atau `pdo_mysql`), `openssl`, `xml`, `zip`. Di PHP 8.5 OPcache sudah bawaan; bila ada pilihan `opcache`, centang juga.
 
 ## 3. Database
 
@@ -53,7 +53,7 @@ cPanel › **Terminal**:
 
 ```bash
 cd ~/abprove
-php -v                                   # pastikan 8.3 atau lebih baru
+php -v                                   # pastikan 8.5 (sesuai Select PHP Version)
 cp .env.production.example .env
 nano .env                                # isi DB_DATABASE, DB_USERNAME, DB_PASSWORD (dan MAIL_PASSWORD bila sudah ada)
 php artisan key:generate --force
