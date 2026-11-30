@@ -23,6 +23,8 @@ export function initProfile({ api, profile, actorEmail, refresh }) {
         if (!form) return;
         e.preventDefault();
         if (!form.reportValidity()) return;
+        const error = $('[data-form-error]', form);
+        if (error) error.hidden = true;
         const v = Object.fromEntries(new FormData(form));
         return api.perform(form, async () => {
             let payload;
@@ -44,7 +46,11 @@ export function initProfile({ api, profile, actorEmail, refresh }) {
                 (payload.email && payload.email !== actorEmail)
             ) {
                 toast('Data keamanan akun diubah. Silakan masuk kembali.');
-                location.assign('/login');
+                location.assign(
+                    form.dataset.localForm === 'password'
+                        ? '/login?sesi=sandi'
+                        : '/login',
+                );
                 return;
             }
             await refresh();

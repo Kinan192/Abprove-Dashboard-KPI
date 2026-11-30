@@ -13,6 +13,7 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -38,6 +39,16 @@ return Application::configure(basePath: dirname(__DIR__))
         // Business rule refusals (duplicate, stale version, closed period…) are answered to the user with a 4xx
         // message; they are expected outcomes, not server errors, so they are not written to the error log.
         $exceptions->dontReport([BusinessRule::class]);
+        // A sign-in page left open past the session lifetime has a stale CSRF token: send the user back to the
+        // form with a clear message instead of the bare "419 Page Expired" screen.
+        $exceptions->render(function (HttpException $e, Request $r) {
+            if ($e->getStatusCode() === 419 && ! $r->expectsJson() && $r->is('login', 'forgot-password', 'reset-password')) {
+                $back = $r->is('login') ? '/login' : (url()->previous() ?: '/login');
+
+                return redirect($back)->withInput($r->except('password', 'password_confirmation', '_token'))
+                    ->withErrors(['identifier' => 'Halaman sudah terlalu lama terbuka. Silakan coba lagi.']);
+            }
+        });
         $exceptions->render(function (BusinessRule $e, Request $r) {
             if (! $r->expectsJson()) {
                 return response()->view('errors.business', ['message' => $e->getMessage(), 'status' => $e->httpStatus], $e->httpStatus);

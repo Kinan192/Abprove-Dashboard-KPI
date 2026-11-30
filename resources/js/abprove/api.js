@@ -1,4 +1,4 @@
-import { toast } from './ui';
+import { busyFromPress, clearBusy, toast } from './ui';
 
 export function createApi(c) {
     const prefix = { ku: '/unit', kd: '/division', hc: '/hc', adm: '/admin' }[c.role];
@@ -24,10 +24,18 @@ export function createApi(c) {
         return updates;
     }
     const status = document.createElement('div');
-    status.className = 'notice fixed right-4 bottom-5 z-[70] bg-paper';
+    status.className = 'notice request-status';
     status.setAttribute('role', 'status');
     status.hidden = true;
-    document.body.append(status);
+    const spinner = document.createElement('span'),
+        statusText = document.createElement('span');
+    spinner.className = 'spinner';
+    spinner.setAttribute('aria-hidden', 'true');
+    status.append(spinner, statusText);
+    const progress = document.createElement('div');
+    progress.className = 'request-progress';
+    progress.setAttribute('aria-hidden', 'true');
+    document.body.append(status, progress);
     /**
      * `options.quiet`: background save (drafts) without the loading notice, busy state or workspace update.
      * `options.keepalive`: lets the request finish while the page unloads.
@@ -55,8 +63,14 @@ export function createApi(c) {
         if (!form && data) headers['Content-Type'] = 'application/json';
         if (!quiet) {
             pending++;
-            status.textContent =
-                method === 'GET' ? 'Memuat data…' : 'Menyimpan perubahan…';
+            busyFromPress();
+            statusText.textContent =
+                options.label ||
+                (method === 'GET'
+                    ? 'Memuat data…'
+                    : data instanceof FormData
+                      ? 'Mengunggah dan memproses…'
+                      : 'Menyimpan perubahan…');
             status.hidden = false;
             document.documentElement.dataset.loading = 'true';
             document.body.setAttribute('aria-busy', 'true');
@@ -82,8 +96,14 @@ export function createApi(c) {
             }));
             if (!r.ok) {
                 if (r.status === 401) {
-                    location.assign('/login');
-                    throw new Error('Sesi berakhir.');
+                    const reason = {
+                        SESSION_REPLACED: 'perangkat-lain',
+                        SESSION_EXPIRED: 'berakhir',
+                    }[result.code];
+                    location.assign(
+                        reason ? `/login?sesi=${reason}` : '/login',
+                    );
+                    throw new Error(result.message || 'Sesi berakhir.');
                 }
                 const details = Object.values(result.errors || {})
                     .flat()
@@ -115,6 +135,7 @@ export function createApi(c) {
         } finally {
             if (!quiet && !--pending) {
                 status.hidden = true;
+                clearBusy();
                 delete document.documentElement.dataset.loading;
                 document.body.removeAttribute('aria-busy');
             }

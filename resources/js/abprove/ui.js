@@ -88,6 +88,7 @@ export function initUI() {
                 toggle.dataset.passwordToggle,
             );
             field.type = field.type === 'password' ? 'text' : 'password';
+            toggle.setAttribute('aria-pressed', String(field.type === 'text'));
             toggle.setAttribute(
                 'aria-label',
                 field.type === 'password'
@@ -95,12 +96,6 @@ export function initUI() {
                     : 'Sembunyikan kata sandi',
             );
         }
-        if (event.target.closest('[data-password-toggle-all]'))
-            $$('[data-local-form="password"] input').forEach(
-                (input) =>
-                    (input.type =
-                        input.type === 'password' ? 'text' : 'password'),
-            );
         const theme = event.target.closest('[data-theme-choice]');
         if (theme) {
             try {
@@ -258,3 +253,179 @@ function applyTheme(mode) {
         button.setAttribute('aria-pressed', String(selected));
     });
 }
+
+/* Busy feedback: the button the user just pressed shows a spinner while the requests it started are running. */
+let pressed = null,
+    pressedAt = 0;
+const busyButtons = new Set();
+document.addEventListener(
+    'click',
+    (event) => {
+        const button = event.target.closest?.('button, a.btn');
+        if (
+            button &&
+            !button.matches('[data-password-toggle], [data-no-busy]')
+        ) {
+            pressed = button;
+            pressedAt = performance.now();
+        }
+    },
+    true,
+);
+export function setBusy(button, on = true, label = null) {
+    if (!button) return;
+    if (on) {
+        if (label && !button.dataset.idleLabel) {
+            button.dataset.idleLabel = button.textContent;
+            button.textContent = label;
+        }
+        button.dataset.busy = 'true';
+        button.setAttribute('aria-busy', 'true');
+        busyButtons.add(button);
+    } else {
+        if (button.dataset.idleLabel) {
+            button.textContent = button.dataset.idleLabel;
+            delete button.dataset.idleLabel;
+        }
+        delete button.dataset.busy;
+        button.removeAttribute('aria-busy');
+        busyButtons.delete(button);
+    }
+}
+/** Marks the button pressed just before a request started (if any) as busy. */
+export function busyFromPress() {
+    if (pressed?.isConnected && performance.now() - pressedAt < 1500)
+        setBusy(pressed);
+    pressed = null;
+}
+export function clearBusy() {
+    busyButtons.forEach((button) => setBusy(button, false));
+}
+// Server-rendered forms (sign-in, forgot and reset password) navigate away: keep the button busy until then.
+document.addEventListener('submit', (event) => {
+    const form = event.target;
+    if (event.defaultPrevented || !form.matches('[data-auth-form]')) return;
+    const button =
+        event.submitter || form.querySelector('button[type="submit"]');
+    if (!button) return;
+    setBusy(button, true, button.dataset.busyLabel);
+    setTimeout(() => (button.disabled = true));
+});
+window.addEventListener('pageshow', (event) => {
+    if (!event.persisted) return;
+    busyButtons.forEach((button) => (button.disabled = false));
+    clearBusy();
+});
+
+/* Password fields: live rule checklist, strength, confirmation match; submit stays disabled until all pass. */
+const RULES = {
+    length: (value) => value.length >= 12,
+    letter: (value) => /\p{L}/u.test(value),
+    number: (value) => /\p{N}/u.test(value),
+};
+function strength(value, ok) {
+    if (!value) return 0;
+    if (!ok) return 1;
+    const extra =
+        (value.length >= 16) +
+        (/[a-z]/.test(value) && /[A-Z]/.test(value)) +
+        /[^\p{L}\p{N}]/u.test(value);
+    return extra >= 2 ? 3 : 2;
+}
+export function refreshPasswordForm(form) {
+    if (!form) return;
+    let valid = true;
+    $$('[data-password-new]', form).forEach((input) => {
+        const value = input.value;
+        const current = input.dataset.passwordCurrent
+            ? document.getElementById(input.dataset.passwordCurrent)?.value
+            : null;
+        const checks = Object.fromEntries(
+            Object.entries(RULES).map(([key, test]) => [key, test(value)]),
+        );
+        if (current != null) checks.different = !!value && value !== current;
+        const ok = Object.values(checks).every(Boolean);
+        valid &&= ok;
+        const list = $(`[data-password-rules="${input.id}"]`);
+        Object.entries(checks).forEach(([key, passed]) => {
+            const item = list && $(`[data-rule="${key}"]`, list);
+            if (item) item.dataset.ok = String(passed);
+        });
+        const level = strength(value, ok);
+        const meter = $(`[data-password-meter="${input.id}"]`);
+        if (meter) {
+            meter.style.width = ['0%', '33%', '66%', '100%'][level];
+            meter.dataset.level = String(level);
+        }
+        const label = $(`[data-password-strength="${input.id}"]`);
+        if (label)
+            label.textContent =
+                'Kekuatan: ' + ['-', 'Lemah', 'Cukup', 'Kuat'][level];
+    });
+    $$('[data-password-confirm]', form).forEach((input) => {
+        const target = document.getElementById(input.dataset.passwordConfirm);
+        const match = !!input.value && input.value === target?.value;
+        valid &&= match;
+        const note = $(`[data-password-match="${input.id}"]`);
+        if (note) {
+            note.hidden = !input.value;
+            note.dataset.ok = String(match);
+            note.textContent = match
+                ? 'Kata sandi baru cocok.'
+                : 'Belum sama dengan kata sandi baru.';
+        }
+        input.setAttribute('aria-invalid', String(!!input.value && !match));
+    });
+    valid &&= $$('input[required]', form).every((input) => input.value);
+    const buttons = [
+        ...$$('[data-password-submit]', form),
+        ...(form.id ? $$(`[data-password-submit][form="${form.id}"]`) : []),
+    ];
+    buttons.forEach((button) => (button.disabled = !valid));
+}
+document.addEventListener('input', (event) =>
+    refreshPasswordForm(event.target.closest?.('[data-password-form]')),
+);
+document.addEventListener('reset', (event) => {
+    // A cleared form hides its passwords again.
+    $$('[data-password-toggle]', event.target).forEach((toggle) => {
+        const input = document.getElementById(toggle.dataset.passwordToggle);
+        if (input) input.type = 'password';
+        toggle.setAttribute('aria-pressed', 'false');
+        toggle.setAttribute('aria-label', 'Tampilkan kata sandi');
+    });
+    const form = event.target.closest?.('[data-password-form]');
+    if (form) setTimeout(() => refreshPasswordForm(form));
+});
+/** Random password that passes the rules (both letter cases, digits, a symbol), for `[data-password-generate]`. */
+function generatePassword(length = 14) {
+    const sets = [
+        'ABCDEFGHJKLMNPQRSTUVWXYZ',
+        'abcdefghijkmnopqrstuvwxyz',
+        '23456789',
+        '#@!%+=?',
+    ];
+    const all = sets.join('');
+    const random = (n) => crypto.getRandomValues(new Uint32Array(1))[0] % n;
+    const chars = sets.map((set) => set[random(set.length)]);
+    while (chars.length < length) chars.push(all[random(all.length)]);
+    for (let i = chars.length - 1; i > 0; i--) {
+        const j = random(i + 1);
+        [chars[i], chars[j]] = [chars[j], chars[i]];
+    }
+    return chars.join('');
+}
+document.addEventListener('click', (event) => {
+    const generate = event.target.closest('[data-password-generate]');
+    if (!generate) return;
+    const input = document.getElementById(generate.dataset.passwordGenerate);
+    if (!input) return;
+    input.value = generatePassword();
+    input.type = 'text';
+    const toggle = $(`[data-password-toggle="${input.id}"]`);
+    toggle?.setAttribute('aria-pressed', 'true');
+    toggle?.setAttribute('aria-label', 'Sembunyikan kata sandi');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.focus();
+    input.select();
+});

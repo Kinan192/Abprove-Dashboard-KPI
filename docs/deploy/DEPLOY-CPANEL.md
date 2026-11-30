@@ -10,7 +10,7 @@ Susunan di server:
 | Aplikasi Laravel | `/home/abprovem/abprove` | Di luar `public_html`, sehingga `.env` dan kode tidak bisa diakses dari web |
 | Halaman web | `public_html` → tautan ke `abprove/public` | Domain utama menampilkan aplikasi |
 | Server login (Better Auth) | Node.js App, root `abprove/services/auth`, URL `auth.abprove.my.id` | Hanya melayani Laravel; permintaan dari luar dijawab 404 |
-| Jadwal | Cron tiap menit `php artisan schedule:run` | Pengingat email otomatis dan email tenggat |
+| Jadwal | Cron tiap menit `php artisan schedule:run` | Pengingat email otomatis, email tenggat, dan `kpi:auth-ping` tiap 4 menit agar server login tidak tertidur |
 
 ---
 
@@ -115,7 +115,9 @@ cd /home/abprovem/abprove && php artisan schedule:run >> /dev/null 2>&1
 
 1. Buka `https://abprove.my.id/login`, masuk sebagai Admin.
 2. Buka `https://auth.abprove.my.id/health`: jawaban **404 "Not found"** itu benar (server login menolak akses langsung).
-3. Lanjutkan pengisian data: Admin membuat akun dari `audit-data/Akun-Audit-v2.xlsx`, Super HC mengimpor `audit-data/Template-Impor-Staf-Dummy-v2.xlsx`, lalu KPI & Periode.
+3. Terminal: `cd ~/abprove && php artisan kpi:auth-check`. Harus berakhir dengan **Layanan masuk siap.** Bila tidak, perintah ini menyebutkan penyebabnya (alamat salah, secret berbeda, database Node.js App, atau diblokir firewall hosting).
+4. Uji **Lupa kata sandi?** di halaman masuk dengan email akun Anda sendiri: email tautan harus masuk (cek folder spam).
+5. Lanjutkan pengisian data: Admin membuat akun dari `audit-data/Akun-Audit-v2.xlsx`, Super HC mengimpor `audit-data/Template-Impor-Staf-Dummy-v2.xlsx`, lalu KPI & Periode.
 
 ---
 
@@ -123,6 +125,8 @@ cd /home/abprovem/abprove && php artisan schedule:run >> /dev/null 2>&1
 
 | Gejala | Periksa |
 |---|---|
+| Login gagal padahal kata sandi benar | Jalankan `php artisan kpi:auth-check`. Pesan di halaman masuk kini membedakan: *Identitas atau kata sandi tidak sesuai* (memang salah), *Kata sandi benar, tetapi akun belum aktif atau belum ditugaskan* (kepala belum ditunjuk di Struktur & Staf), *Layanan masuk sedang bermasalah* (lihat `storage/logs`, baris "Layanan masuk menjawab tidak terduga"), dan *Terlalu banyak percobaan…* (tunggu sesuai detik yang tertera). |
+| Pengguna terus keluar sendiri | Satu akun hanya aktif di satu perangkat: masuk di perangkat lain mengeluarkan sesi sebelumnya (pesan "masuk di perangkat lain" tampil di halaman masuk). Pastikan akun tidak dipakai bersama. |
 | "Layanan autentikasi belum siap/berjalan" saat login | Node.js App berstatus *started*; `BETTER_AUTH_INTERNAL_URL=https://auth.abprove.my.id`; SSL subdomain sudah aktif (sementara bisa `http://auth.abprove.my.id`). Log ada di `~/abprove/services/auth/stderr.log`. |
 | Server login gagal terhubung ke database | Ubah `DB_HOST` menjadi `localhost` atau `127.0.0.1` (coba yang lain), lalu **Restart** Node.js App. |
 | Halaman error 500 | `~/abprove/storage/logs/laravel-*.log`. Pastikan `storage` dan `bootstrap/cache` bisa ditulis (`chmod -R 775`). |
@@ -142,6 +146,8 @@ cp -r abprove/storage/app/private/. abprove_baru/storage/app/private/
 mv abprove abprove_lama && mv abprove_baru abprove
 cd abprove && php artisan migrate --force && php artisan optimize && chmod -R 775 storage bootstrap/cache
 ```
+
+   `migrate --force` wajib setiap update: perubahan bisa membawa tabel baru (misalnya `password_reset_tokens` untuk Lupa kata sandi).
 
 4. Setup Node.js App › aplikasi server login › **Run NPM Install** (bila ada perubahan dependensi) › **Restart**.
 5. Setelah situs dicek berjalan, hapus `~/abprove_lama`.

@@ -37,6 +37,9 @@ class ProfileService
                 if (isset($data['password']) && ! Hash::check($data['current_password'], $user->password)) {
                     abort(422, 'Kata sandi saat ini tidak sesuai.');
                 }
+                if (isset($data['password']) && Hash::check($data['password'], $user->password)) {
+                    abort(422, 'Kata sandi baru harus berbeda dari kata sandi saat ini.');
+                }
                 foreach (self::FIELDS as $key) {
                     if (array_key_exists($key, $data)) {
                         $user->$key = $data[$key];

@@ -93,7 +93,8 @@ export const auth = betterAuth({
         max: 300,
         customRules: {
             '/get-session': false,
-            '/sign-in/email': { window: 60, max: 60 },
+            // Laravel limits per account and per IP first (AppServiceProvider); this is only a backstop.
+            '/sign-in/email': { window: 60, max: 120 },
         },
     },
     databaseHooks: {
@@ -116,9 +117,11 @@ export const auth = betterAuth({
                         (row.role_key === 'kepala_divisi' &&
                             !row.division_active)
                     )
+                        // Reached only after the password was verified; Laravel shows a specific message.
                         throw new APIError('FORBIDDEN', {
                             message:
                                 'Akun tidak aktif atau belum mendapat penugasan.',
+                            code: 'ACCOUNT_NOT_ASSIGNED',
                         });
                     return {
                         data: {

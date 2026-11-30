@@ -8,19 +8,24 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Symfony\Component\HttpFoundation\Cookie;
 
 class BetterAuth
 {
+    private const REPLACED = 'kpi:session-replaced:';
+
     private array $cookies = [];
 
     public function call(Request $r, string $path, ?array $body = null): Response
     {
         try {
             $headers = ['Origin' => config('better_auth.origin'), 'Cookie' => $this->cookieHeader($r), 'User-Agent' => $r->userAgent() ?? '', 'X-Kpi-Client-Ip' => $r->ip(), 'X-Kpi-Internal' => config('better_auth.internal_key')];
-            $client = Http::baseUrl(config('better_auth.url').'/api/auth')->acceptJson()->withHeaders($headers)->connectTimeout(2)->timeout(8);
+            $client = Http::baseUrl(config('better_auth.url').'/api/auth')->acceptJson()->withHeaders($headers)
+                // On shared hosting the Node.js app may be asleep; its first request includes the start-up time.
+                ->connectTimeout(5)->timeout(20);
             $response = $body === null ? $client->get($path) : $client->post($path, $body);
             foreach ($response->toPsrResponse()->getHeader('Set-Cookie') as $cookie) {
                 $parsed = Cookie::fromString($cookie);
@@ -35,7 +40,9 @@ class BetterAuth
 
             return $response;
         } catch (ConnectionException $e) {
-            throw new BusinessRule('AUTH_UNAVAILABLE', 'Layanan autentikasi belum berjalan. Jalankan npm run start.', 503);
+            report($e);
+
+            throw new BusinessRule('AUTH_UNAVAILABLE', 'Layanan masuk belum dapat dihubungi. Coba lagi beberapa saat lagi.', 503);
         }
     }
 
@@ -47,6 +54,10 @@ class BetterAuth
         $response = $this->call($r, '/get-session');
         $data = $response->json();
         if (! $response->successful() || ! isset($data['user']['id'], $data['session']['id'])) {
+            // A session ended by a newer sign-in of the same account (one session per account) is reported as such.
+            if (Cache::pull(self::REPLACED.hash('sha256', $this->token($r)))) {
+                $r->attributes->set('auth_replaced', true);
+            }
             $this->expire($r);
 
             return null;
@@ -88,6 +99,30 @@ class BetterAuth
         }
 
         return $user;
+    }
+
+    /**
+     * Ends sessions of an account: every session, or all but `$keepToken` (the session just created at sign-in,
+     * so an account is signed in on one device at a time). Replaced sessions are remembered for a day so the
+     * other device is told why it was signed out.
+     */
+    public function revokeSessions(int $userId, ?string $keepToken = null): void
+    {
+        $sessions = DB::table('auth_sessions')->where('userId', $userId)->when($keepToken, fn ($q) => $q->where('token', '!=', $keepToken));
+        if ($keepToken) {
+            foreach ((clone $sessions)->pluck('token') as $token) {
+                Cache::put(self::REPLACED.hash('sha256', $token), true, now()->addDay());
+            }
+        }
+        $sessions->delete();
+    }
+
+    /** Session token of the request cookie (the part before the signature). */
+    private function token(Request $r): string
+    {
+        $value = (string) $r->cookies->get(config('better_auth.cookie'), '');
+
+        return explode('.', rawurldecode($value))[0];
     }
 
     public function expire(Request $r): void

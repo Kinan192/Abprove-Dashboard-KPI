@@ -11,11 +11,21 @@ use Illuminate\Support\Facades\Auth;
 
 class ActiveContext
 {
+    public const REPLACED = 'Akun Anda baru saja masuk di perangkat lain, sehingga sesi di perangkat ini diakhiri. Masuk kembali bila itu Anda.';
+
     public function __construct(private ScopeResolver $scopes) {}
 
     public function handle(Request $request, Closure $next, ?string $role = null)
     {
         if (! $request->user()) {
+            // The account signed in on another device, which ended this session (one session per account).
+            if ($request->attributes->get('auth_replaced')) {
+                if (! $request->expectsJson()) {
+                    return redirect('/login')->with('session_expired', self::REPLACED);
+                }
+
+                return response()->json(['message' => self::REPLACED, 'code' => 'SESSION_REPLACED'], 401);
+            }
             if (! $request->expectsJson()) {
                 return redirect('/login');
             }

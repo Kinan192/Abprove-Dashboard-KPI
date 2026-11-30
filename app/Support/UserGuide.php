@@ -333,7 +333,7 @@ final class UserGuide
                     'id' => 'akun', 'title' => 'Akun pengguna', 'icon' => 'users', 'page' => 'akun',
                     'lead' => 'Daftar seluruh akun beserta perannya.',
                     'steps' => [
-                        'Tambah akun: isi nama, email, NIP login, peran dan kata sandi awal, lalu simpan.',
+                        'Tambah akun: isi nama, email, NIP login, peran dan kata sandi awal, lalu simpan. Klik ikon mata untuk melihat kata sandi yang diketik, atau "Buat kata sandi acak" untuk membuat kata sandi kuat otomatis.',
                         'Peran "Kepala Unit/Ruang" dipakai untuk kepala unit maupun kepala ruang rawat inap keperawatan; hak akses dan alurnya sama.',
                         'Ubah data akun atau atur ulang kata sandinya bila pengguna lupa.',
                         'Nonaktifkan akun yang tidak lagi dipakai.',
@@ -394,11 +394,16 @@ final class UserGuide
             'lead' => 'Data diri, foto, kata sandi dan pengaturan pemberitahuan.',
             'steps' => [
                 'Ubah nama, email, nomor telepon dan foto profil, lalu simpan.',
-                'Ubah kata sandi di bagian Kata sandi.',
+                'Ubah kata sandi di tab Keamanan: isi kata sandi saat ini, lalu kata sandi baru dua kali. Daftar syarat (minimal 12 karakter, huruf, angka, berbeda dari yang lama) dicentang otomatis, dan tombol Ubah kata sandi aktif setelah semua terpenuhi. Ikon mata menampilkan isi kolom.',
+                'Lupa kata sandi? Keluar, lalu pilih "Lupa kata sandi?" di halaman masuk. Masukkan email atau NIP; tautan untuk membuat kata sandi baru dikirim ke email akun dan berlaku 60 menit.',
                 'Atur apakah Anda menerima email pemberitahuan.',
                 'Pilih tema tampilan (Sistem, Terang atau Gelap) dari menu akun di pojok kanan atas.',
             ],
-            'notes' => ['Demi keamanan, sesi berakhir otomatis setelah 30 menit tanpa aktivitas. Masuk kembali untuk melanjutkan; draft penilaian tetap tersimpan.'],
+            'notes' => [
+                'Demi keamanan, sesi berakhir otomatis setelah 30 menit tanpa aktivitas. Masuk kembali untuk melanjutkan; draft penilaian tetap tersimpan.',
+                'Satu akun hanya aktif di satu perangkat. Masuk di perangkat lain mengeluarkan sesi di perangkat sebelumnya. Bila Anda keluar tanpa merasa masuk di tempat lain, segera ganti kata sandi.',
+                'Setelah kata sandi diubah, semua perangkat dikeluarkan dan Anda masuk kembali dengan kata sandi baru.',
+            ],
         ];
 
         return $sections;

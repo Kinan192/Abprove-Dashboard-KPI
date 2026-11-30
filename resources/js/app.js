@@ -145,14 +145,6 @@ async function start() {
         insights?.initInsights(config, store, link);
         document.documentElement.dataset.frontendReady = 'true';
     } else {
-        $('form[action$="/login"]')?.addEventListener(
-            'submit',
-            () => {
-                const button = $('[data-login-submit]');
-                button.disabled = true;
-                button.textContent = 'Memeriksa akun…';
-            },
-        );
         document.documentElement.dataset.frontendReady = 'true';
     }
 }

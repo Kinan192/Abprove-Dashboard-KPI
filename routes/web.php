@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Auth\AuthenticatedSessionController as Sessions;
+use App\Http\Controllers\Auth\PasswordResetController as Resets;
 use App\Http\Controllers\FrontendController;
 use App\Support\ProjectIdentity;
 use Illuminate\Support\Facades\Route;
@@ -20,6 +21,9 @@ Route::get('/_kpi/health', fn () => response()->json([
     'ready' => true,
 ]));
 Route::get('/forgot-password', [Sessions::class, 'forgot']);
+Route::post('/forgot-password', [Resets::class, 'send'])->middleware('throttle:password-reset');
+Route::get('/reset-password/{token}', [Resets::class, 'edit'])->where('token', '[A-Za-z0-9]{64}');
+Route::post('/reset-password', [Resets::class, 'update'])->middleware('throttle:password-reset');
 Route::get('/login', [Sessions::class, 'create'])->name('login');
 Route::post('/login', [Sessions::class, 'store'])->middleware('throttle:login');
 Route::post('/logout', [Sessions::class, 'destroy']);

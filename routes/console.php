@@ -10,6 +10,8 @@ use App\Services\Notification\AutoReminderService;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schedule;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rules\Password;
@@ -32,6 +34,62 @@ Artisan::command('kpi:auth-key', function () {
     file_put_contents($path, $env);
     $this->info('Better Auth secret disimpan pada .env.');
 });
+
+/** One /health call to the Better Auth service: [status (0 = unreachable), milliseconds, body or error]. */
+$authHealth = function (int $timeout): array {
+    $started = microtime(true);
+    try {
+        $r = Http::withHeaders(['X-Kpi-Internal' => config('better_auth.internal_key')])->connectTimeout(5)->timeout($timeout)
+            ->get(rtrim(config('better_auth.url'), '/').'/health');
+
+        return [$r->status(), (int) ((microtime(true) - $started) * 1000), $r->json() ?? mb_substr($r->body(), 0, 200)];
+    } catch (Throwable $e) {
+        return [0, (int) ((microtime(true) - $started) * 1000), $e->getMessage()];
+    }
+};
+
+Artisan::command('kpi:auth-check', function () use ($authHealth) {
+    $this->line('URL layanan masuk : '.config('better_auth.url'));
+    $this->line('APP_URL (origin)  : '.config('better_auth.origin'));
+    $this->line('Cookie sesi       : '.config('better_auth.cookie'));
+    if (! config('better_auth.secret_ready')) {
+        $this->error('BETTER_AUTH_SECRET kosong atau kurang dari 32 karakter.');
+
+        return 1;
+    }
+    [$status, $ms, $body] = $authHealth(30);
+    $this->line("Respons /health   : {$status} dalam {$ms} ms");
+    $hint = match (true) {
+        $status === 200 && ($body['ready'] ?? false) => null,
+        $status === 0 => 'Layanan tidak terjangkau. Pastikan Node.js App berjalan dan BETTER_AUTH_INTERNAL_URL benar.',
+        $status === 404 => 'Kunci internal ditolak: BETTER_AUTH_SECRET di .env Laravel berbeda dengan Node.js App, atau config masih tersimpan dari secret lama (jalankan php artisan config:clear lalu config:cache).',
+        $status === 503 => 'Layanan hidup tetapi tidak bisa membaca database. Periksa DB_* pada Environment Variables Node.js App.',
+        default => 'Jawaban tidak terduga, kemungkinan dicegat firewall/WAF hosting: '.json_encode($body),
+    };
+    if ($hint) {
+        $this->error($hint);
+
+        return 1;
+    }
+    if ($ms > 5000) {
+        $this->warn('Layanan baru bangun (cold start). Penjadwal kpi:auth-ping menjaganya tetap aktif.');
+    }
+    $this->info('Layanan masuk siap.');
+
+    return 0;
+})->purpose('Memeriksa koneksi Laravel ke layanan masuk (Better Auth): alamat, kunci internal, database, dan waktu respons.');
+
+Artisan::command('kpi:auth-ping', function () use ($authHealth) {
+    [$status, $ms, $body] = $authHealth(25);
+    if ($status !== 200) {
+        Log::warning('Layanan masuk tidak sehat.', ['status' => $status, 'ms' => $ms, 'body' => $body]);
+    }
+
+    return $status === 200 ? 0 : 1;
+})->purpose('Membangunkan layanan masuk agar tidak tertidur (dijalankan scheduler), mencatat log bila tidak sehat.');
+
+// Passenger stops an idle Node.js app; the first sign-in afterwards would wait for it to boot.
+Schedule::command('kpi:auth-ping')->cron('*/4 * * * *')->withoutOverlapping(5);
 
 Artisan::command('kpi:create-admin {--name=} {--email=}', function () {
     if (DB::table('scope_assignments')->where('role_key', 'admin')->whereNull('revoked_at')->exists()) {

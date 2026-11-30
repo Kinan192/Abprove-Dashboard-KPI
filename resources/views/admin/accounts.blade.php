@@ -21,13 +21,17 @@
 </div>
 @push('dialogs')
 <x-abprove.dialog id="account-form-dialog" title="Akun pengguna" :narrow="true">
-    <form id="account-form" method="post" class="space-y-4" novalidate>
+    <form id="account-form" method="post" class="space-y-4" novalidate data-password-form>
         <input type="hidden" name="id">
         <x-abprove.flow-input name="name" label="Nama lengkap" :required="true" maxlength="160" autocomplete="off"/>
         <x-abprove.flow-input name="login_nip" label="NIP login" :required="true" maxlength="64" autocomplete="off"/>
         <x-abprove.flow-input name="email" label="Email" type="email" :required="true" maxlength="190" autocomplete="off" hint="Dipakai untuk login dan menerima email pengingat."/>
         <x-abprove.flow-input name="role_key" label="Role akses" type="select" :required="true">@foreach($roles as $key=>$label)<option value="{{ $key }}">{{ $label }}</option>@endforeach</x-abprove.flow-input>
-        <div data-password-field><x-abprove.flow-input name="password" label="Kata sandi awal" type="password" minlength="12" maxlength="255" autocomplete="new-password" hint="Minimal 12 karakter, berisi huruf dan angka."/></div>
+        <div data-password-field>
+            <x-abprove.password-input name="password" id="account-password" label="Kata sandi awal" :required="true" :rules="true" maxlength="255"/>
+            <button class="link mt-2 inline-flex items-center gap-1.5 text-xs" type="button" data-password-generate="account-password" data-no-busy><x-abprove.icon name="refresh"/>Buat kata sandi acak</button>
+            <p class="mt-1 text-xs text-muted">Klik ikon mata untuk melihat kata sandi sebelum disimpan, lalu sampaikan ke pemilik akun secara pribadi.</p>
+        </div>
         <label class="flex items-center gap-3 text-sm"><input type="checkbox" name="is_active" checked class="size-4 accent-primary">Aktif</label>
         <p class="notice text-xs" data-role-hint></p>
         <p data-form-error hidden class="notice notice-error" role="alert"></p>
@@ -35,10 +39,14 @@
     <x-slot:footer><button class="btn" type="button" data-dialog-close>Batal</button><button class="btn btn-primary" type="submit" form="account-form">Simpan</button></x-slot:footer>
 </x-abprove.dialog>
 <x-abprove.dialog id="password-reset-dialog" title="Atur ulang kata sandi" :narrow="true">
-    <form id="password-reset-form" method="post" class="space-y-4" novalidate>
+    <form id="password-reset-form" method="post" class="space-y-4" novalidate data-password-form>
         <input type="hidden" name="id">
         <p class="text-sm text-muted" data-reset-name></p>
-        <x-abprove.flow-input name="password" label="Kata sandi baru" type="password" minlength="12" maxlength="255" :required="true" autocomplete="new-password" hint="Semua sesi aktif akun ini akan diakhiri."/>
+        <div>
+            <x-abprove.password-input name="password" id="reset-password" label="Kata sandi baru" :required="true" :rules="true" maxlength="255"/>
+            <button class="link mt-2 inline-flex items-center gap-1.5 text-xs" type="button" data-password-generate="reset-password" data-no-busy><x-abprove.icon name="refresh"/>Buat kata sandi acak</button>
+            <p class="mt-1 text-xs text-muted">Semua sesi aktif akun ini akan diakhiri. Pemilik akun juga bisa mengatur ulang sendiri lewat “Lupa kata sandi?” di halaman masuk.</p>
+        </div>
         <p data-form-error hidden class="notice notice-error" role="alert"></p>
     </form>
     <x-slot:footer><button class="btn" type="button" data-dialog-close>Batal</button><button class="btn btn-primary" type="submit" form="password-reset-form">Simpan kata sandi</button></x-slot:footer>

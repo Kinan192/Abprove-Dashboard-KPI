@@ -849,6 +849,92 @@ body[data-app-shell] {
     @apply w-9 h-9;
 }
 
+/* Password fields: show/hide button, live rule checklist, strength bar, confirmation match. */
+.password-field .relative > .icon-button {
+    @apply size-8;
+}
+.password-meter {
+    @apply h-1 overflow-hidden rounded-full bg-subtle;
+}
+.password-meter > span {
+    @apply block h-full w-0 rounded-full bg-danger transition-[width,background-color] duration-200;
+}
+.password-meter > span[data-level='2'] {
+    @apply bg-warning;
+}
+.password-meter > span[data-level='3'] {
+    @apply bg-success;
+}
+.password-rules {
+    @apply mt-2 grid gap-x-4 gap-y-1 text-[12px] leading-4 text-muted sm:grid-cols-2;
+}
+.password-rules > li {
+    @apply flex items-center gap-1.5 transition-colors before:flex before:size-3.5 before:shrink-0 before:items-center before:justify-center before:rounded-full before:border before:border-line-strong before:text-[9px] before:leading-none before:font-bold before:text-transparent before:content-['✓'];
+}
+.password-rules > li[data-ok='true'] {
+    @apply text-success before:border-success before:bg-success before:text-white;
+}
+.password-rules > li.password-strength {
+    @apply font-semibold before:hidden sm:col-span-2;
+}
+.password-match {
+    @apply mt-1.5 text-[12px] leading-4 text-danger;
+}
+.password-match[data-ok='true'] {
+    @apply text-success;
+}
+/* Eye button: a slash over the eye while the password is visible. */
+[data-password-toggle]:not(.absolute) {
+    @apply relative;
+}
+[data-password-toggle][aria-pressed='true']::after {
+    @apply absolute h-[1.5px] w-[18px] rotate-45 rounded-full bg-current content-[''];
+}
+
+/* Request feedback: top progress bar, spinner notice, and a spinner on the button that started the request. */
+.spinner {
+    @apply inline-block size-3.5 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent;
+}
+.request-status {
+    @apply fixed right-4 bottom-5 z-[70] items-center bg-paper shadow-pop;
+}
+.request-progress {
+    @apply pointer-events-none fixed inset-x-0 top-0 z-[80] h-[3px] overflow-hidden opacity-0 transition-opacity duration-150;
+}
+html[data-loading] .request-progress {
+    @apply opacity-100 delay-100;
+}
+.request-progress::before {
+    @apply absolute inset-y-0 left-0 w-2/5 rounded-full bg-primary content-[''] animate-[request-progress_1.1s_ease-in-out_infinite];
+}
+@keyframes request-progress {
+    from {
+        transform: translateX(-100%);
+    }
+    to {
+        transform: translateX(260%);
+    }
+}
+button[data-busy='true'],
+a.btn[data-busy='true'] {
+    @apply pointer-events-none cursor-wait opacity-100;
+}
+.btn[data-busy='true']::before {
+    @apply inline-block size-3.5 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent content-[''];
+}
+.btn[data-busy='true'] > .icon {
+    @apply hidden;
+}
+.icon-button[data-busy='true'] > * {
+    @apply invisible;
+}
+.icon-button[data-busy='true'] {
+    @apply relative;
+}
+.icon-button[data-busy='true']::after {
+    @apply absolute size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent content-[''];
+}
+
 /* Dark: near-black graphite with a faint green cast; the brand scale flips
    so 50 stays the softest tint and 800 the most legible text. */
 [data-theme='dark'] {
