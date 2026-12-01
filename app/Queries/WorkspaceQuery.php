@@ -111,14 +111,14 @@ class WorkspaceQuery
             $data['divisions'] = $divisions->map(function ($d) use ($activeHeads) {
                 $head = $activeHeads['kepala_divisi'][$d->id] ?? null;
 
-                return ['id' => (string) $d->id, 'name' => $d->name, 'code' => $d->code, 'active' => (bool) $d->is_active, 'headId' => $head ? (string) $head->user_id : null, 'assignmentId' => $head?->id];
+                return ['id' => (string) $d->id, 'name' => $d->name, 'code' => $d->code, 'active' => (bool) $d->is_active, 'headId' => $head ? (string) $head->user_id : null, 'assignmentId' => $head?->id, 'headSince' => $head ? self::wibMonth($head->assigned_at) : null];
             })->all();
         }
         if ($needs('units')) {
             $data['units'] = $units->map(function ($u) use ($activeHeads) {
                 $head = $activeHeads['kepala_unit'][$u->id] ?? null;
 
-                return ['id' => (string) $u->id, 'name' => $u->name, 'code' => $u->code, 'divisionId' => (string) $u->division_id, 'active' => (bool) $u->is_active, 'headId' => $head ? (string) $head->user_id : null, 'assignmentId' => $head?->id];
+                return ['id' => (string) $u->id, 'name' => $u->name, 'code' => $u->code, 'divisionId' => (string) $u->division_id, 'active' => (bool) $u->is_active, 'headId' => $head ? (string) $head->user_id : null, 'assignmentId' => $head?->id, 'headSince' => $head ? self::wibMonth($head->assigned_at) : null];
             })->values()->all();
         }
         if ($needs('kpiUnits')) {
@@ -131,7 +131,7 @@ class WorkspaceQuery
         }
         if ($needs('heads')) {
             $data['heads'] = $unitHeads->map(fn ($h) => ['id' => 'HEAD-'.$h->user_id, 'dbId' => $h->user_id, 'accountId' => (string) $h->user_id, 'unitId' => (string) $h->unit_id, 'divisionId' => (string) $units[$h->unit_id]->division_id,
-                'from' => substr($h->assigned_at, 0, 7), 'until' => $h->revoked_at ? CarbonImmutable::parse($h->revoked_at)->subMonth()->format('Y-m') : null])->values()->all();
+                'from' => self::wibMonth($h->assigned_at), 'until' => $h->revoked_at ? CarbonImmutable::parse($h->revoked_at)->subMonth()->format('Y-m') : null])->values()->all();
         }
         if ($needs('kpis')) {
             $data['kpis'] = $this->kpis($ctx, $employees, $unitHeads, in_array('kpis', $history, true) ? null : [$start, $end, $after]);
@@ -168,6 +168,12 @@ class WorkspaceQuery
         }
 
         return $payload;
+    }
+
+    /** Month ("Y-m", WIB) of a stored UTC timestamp: a head set from 1 November 00:00 WIB is stored on 31 October UTC. */
+    private static function wibMonth(string $utc): string
+    {
+        return CarbonImmutable::parse($utc, 'UTC')->setTimezone('Asia/Jakarta')->format('Y-m');
     }
 
     /**

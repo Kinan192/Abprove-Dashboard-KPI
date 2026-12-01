@@ -255,6 +255,7 @@ final class UserGuide
                         'Impor staf: unduh "Template XLSX", isi sheet Staf (kode jabatan dan unit dipilih dari dropdown), pilih berkas, periksa pratinjau, lalu tekan "Impor".',
                         'Jabatan, divisi atau unit yang belum ada dapat ditambahkan di file yang sama: isi baris baru di sheet Jabatan, Divisi atau Unit dengan kode unik. Divisi dan unit baru wajib mengisi akun_kepala (email atau NIP login akun kepala dari Admin yang belum memimpin area lain). Semua dibuat sekaligus saat impor; kode yang sudah ada tidak diubah.',
                         'Mutasi staf massal: pilih staf, unit tujuan dan bulan efektif, periksa pratinjau, lalu simpan.',
+                        'Staf dan kepala ikut KPI & Periode mulai bulan tertentu: "Mulai dinilai sejak" (staf) dan "Kepala mulai menjabat sejak" (unit/divisi). Isi bawaannya periode tertua yang belum ditutup, karena penilaian suatu bulan disiapkan setelah bulan itu berakhir. Bila staf atau kepala tidak muncul di KPI suatu periode, buka Ubah lalu majukan bulannya.',
                         'Ubah kepala area melalui "Ubah kepala…": ganti kepala, lepas kepala dengan pengganti, pindahkan kepala ke area lain, atau tukar kepala dua area.',
                     ],
                     'notes' => [
@@ -311,6 +312,7 @@ final class UserGuide
             'faq' => [
                 ['Kepala Unit/Ruang tidak dapat mengisi nilai seorang staf.', 'Periksa bahwa staf ditempatkan di unit yang benar pada bulan tersebut, mendapat pola KPI dengan bobot 100%, dan periode sudah dibuka.'],
                 ['Bagaimana mengubah KPI di tengah periode?', 'Ubah atau terapkan pola baru. Penilaian yang sudah diajukan tetap memakai snapshot KPI lama; perubahan berlaku untuk penilaian yang belum diajukan.'],
+                ['Staf atau Kepala Unit/Ruang tidak muncul di KPI & Periode.', 'Mereka baru ikut mulai bulan yang tercatat. Di Struktur & Staf, buka Ubah pada staf ("Mulai dinilai sejak") atau pada unit ("Kepala mulai menjabat sejak"), pilih bulan periode yang dimaksud, lalu simpan. Bulan pada periode yang sudah ditutup atau yang sudah memiliki penilaian tidak dapat diubah.'],
                 ['Kepala area berhenti atau diganti.', 'Gunakan "Ubah kepala…" di Struktur & Staf. Penilaian non-Final di area tersebut dilanjutkan oleh kepala pengganti; riwayat tetap mencatat penilai sebelumnya.'],
                 ['Apa yang terjadi pada penilaian yang belum selesai saat periode ditutup?', 'Pengajuan yang menunggu keputusan difinalkan otomatis dengan nilai Kepala Unit/Ruang. Penilaian yang belum diajukan ditandai Tidak dinilai dan tidak masuk rerata.'],
             ],

@@ -62,7 +62,9 @@ class PlacementService
             }
             if ($scheduled->isNotEmpty()) {
                 $next = $scheduled->first();
-                $issues[] = ['code' => 'PLACEMENT_OVERLAP', 'message' => "Bentrok jadwal: sudah ada penempatan ke Unit {$next->unit_name} mulai {$this->label($next->effective_from)}."];
+                $issues[] = ['code' => 'PLACEMENT_OVERLAP', 'message' => ! $origin && $rows->count() === 1
+                    ? $this->startHint($next, $from)
+                    : "Bentrok jadwal: sudah ada penempatan ke Unit {$next->unit_name} mulai {$this->label($next->effective_from)}."];
             }
             if ($count = (int) ($pending[$e->id] ?? 0)) {
                 $issues[] = ['code' => 'ACTIVE_ASSESSMENTS', 'message' => "{$count} penilaian non-Final sejak {$this->label($from)}."];
@@ -141,7 +143,9 @@ class PlacementService
             throw new BusinessRule('SAME_UNIT', "Unit tujuan sama dengan unit saat ini ({$unit->name}).");
         }
         if ($next = $rows->first(fn ($p) => $p->id !== ($old->id ?? null) && $p->effective_from >= $from)) {
-            throw new BusinessRule('PLACEMENT_OVERLAP', 'Bentrok jadwal: sudah ada penempatan mulai '.$this->label($next->effective_from).'.');
+            throw new BusinessRule('PLACEMENT_OVERLAP', ! $old && $rows->count() === 1
+                ? $this->startHint($next, $from)
+                : 'Bentrok jadwal: sudah ada penempatan mulai '.$this->label($next->effective_from).'.');
         }
         $this->rules->noPending(DB::table('assessments')->where('employee_id', $employee), $from);
         if ($old && $old->effective_from === $from) {
@@ -214,6 +218,13 @@ class PlacementService
             'placement_id' => $p->id, 'unit_id' => $p->unit_id, 'unit_name' => $p->unit_name, 'division_id' => $p->division_id,
             'division_name' => $p->division_name, 'from' => substr($p->effective_from, 0, 7), 'until' => $p->effective_until ? substr($p->effective_until, 0, 7) : null,
         ];
+    }
+
+    /** A staff member who only starts later: Mutasi cannot move that start earlier, Ubah can. */
+    private function startHint(object $first, string $from): string
+    {
+        return 'Staf ini baru mulai dinilai '.$this->label($first->effective_from).'. Untuk memajukan ke '.$this->label($from)
+            .', keluarkan dari mutasi lalu gunakan Ubah → "Mulai dinilai sejak" di Data Staf. Mutasi hanya untuk pindah unit.';
     }
 
     private function label(string $month): string

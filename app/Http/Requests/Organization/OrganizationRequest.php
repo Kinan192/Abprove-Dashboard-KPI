@@ -24,7 +24,7 @@ class OrganizationRequest extends MutationRequest
         }
 
         return $base + ['code' => ['sometimes', 'string', 'max:32'], 'name' => [$required, 'string', 'max:190'], 'is_active' => ['sometimes', 'boolean']] +
-            (in_array($resource, ['divisions', 'units']) ? ['head_user_id' => [$required, 'integer', 'min:1']] : []) +
+            (in_array($resource, ['divisions', 'units']) ? ['head_user_id' => [$required, 'integer', 'min:1'], 'head_since' => ['sometimes', 'date_format:Y-m-01']] : []) +
             ($resource === 'units' ? ['division_id' => [$required, 'integer', 'min:1']] : []);
     }
 }

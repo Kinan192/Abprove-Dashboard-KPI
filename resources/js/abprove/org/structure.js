@@ -202,6 +202,29 @@ export function initStructure(c, s) {
                 : headHint(role, candidates.length);
         }
         if (area && r?.active) text(form, '[data-head-current-name]', s.account(r.headId)?.name || 'Belum ditetapkan');
+        // A head belongs to the KPI of the months they lead the area. A month is assessed after it ends, so a new
+        // head defaults to the oldest period still in progress (e.g. November while setting up in December).
+        const since = field(form, 'headSince'),
+            showSince = pick || !!(area && r?.active && r.headId);
+        $('[data-head-since]', form).hidden = !showSince;
+        since.disabled = !showSince;
+        if (showSince) {
+            const earliest = earliestPlacementMonth(s),
+                value = (!pick && r.headSince) || earliest,
+                key = `${type}|${r?.id || ''}|${pick}`;
+            since.min = value < earliest ? value : earliest;
+            since.max = currentMonth();
+            if (since.dataset.for !== key) {
+                since.value = value;
+                since.dataset.for = key;
+            }
+            text(
+                form,
+                '[data-head-since-help]',
+                `Kepala ikut KPI & Periode mulai bulan ini. Paling awal ${monthLabel(earliest)}.` +
+                    (pick ? '' : ' Bisa diubah selama tidak bertabrakan dengan kepala sebelumnya dan belum ada penilaian di bulan tersebut.'),
+            );
+        }
         syncSearchableSelects(form);
     }
 
@@ -209,6 +232,7 @@ export function initStructure(c, s) {
         const r = record(type, id),
             config = KINDS[type];
         form.reset();
+        delete field(form, 'headSince').dataset.for;
         field(form, 'id').value = id;
         field(form, 'kind').value = type;
         $$('[data-entity-for]', form).forEach((group) => {
@@ -285,6 +309,7 @@ export function initStructure(c, s) {
             if (!head) return error(form, headHint(AREAS[KINDS[type].set].role, freeHeads(s, AREAS[KINDS[type].set].role).length));
             payload.head_user_id = +head;
         }
+        if (!field(form, 'headSince').disabled && field(form, 'headSince').value) payload.head_since = `${field(form, 'headSince').value}-01`;
         if (
             r?.active &&
             !active &&

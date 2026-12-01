@@ -96,7 +96,9 @@ class OrganizationService
             $id = DB::table($resource)->insertGetId($writeValues);
         }
         if ($isArea && (! $old || $reactivating)) {
-            $this->heads->assignInitial($ctx, $resource, $id, (int) $data['head_user_id'], $old ? 'Reaktivasi area' : 'Penetapan awal');
+            $this->heads->assignInitial($ctx, $resource, $id, (int) $data['head_user_id'], $old ? 'Reaktivasi area' : 'Penetapan awal', $data['head_since'] ?? null);
+        } elseif ($isArea && $merged['is_active'] && isset($data['head_since'])) {
+            $this->heads->moveStart($ctx, $resource, $id, $data['head_since']);
         }
         if ($isArea && ! $merged['is_active']) {
             foreach (DB::table('scope_assignments')->where($column, $id)->whereNull('revoked_at')->lockForUpdate()->get() as $assignment) {

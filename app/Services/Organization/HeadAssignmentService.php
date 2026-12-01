@@ -5,6 +5,7 @@ namespace App\Services\Organization;
 use App\Exceptions\BusinessRule;
 use App\Services\Audit\AuditWriter;
 use App\Services\IdentityAccess\AccessContext;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -68,13 +69,70 @@ class HeadAssignmentService
         return ['operation' => $data['operation'], 'areas' => $plan['areas'], 'released' => $plan['released']];
     }
 
-    /** First head of a new or reactivated area. */
-    public function assignInitial(AccessContext $ctx, string $area, int $id, int $userId, string $reason): void
+    /** First head of a new or reactivated area, optionally counted from an earlier month (`$since`, Y-m-01). */
+    public function assignInitial(AccessContext $ctx, string $area, int $id, int $userId, string $reason, ?string $since = null): void
     {
         $this->reassign($ctx, [
             'operation' => 'assign', 'area' => $area, 'area_id' => $id, 'user_id' => $userId,
             'expected_assignment_id' => null, 'reason' => $reason,
         ]);
+        if ($since !== null) {
+            $this->moveStart($ctx, $area, $id, $since);
+        }
+    }
+
+    /**
+     * Changes the month the current head of an area counts from (start of that month, WIB). A head belongs to the
+     * KPI of every month they lead the area, so a head set up on 1 December for the November period starts in
+     * November. Refused when it would overlap another head of the area, another post of the same account, or a
+     * month that already has assessments in the area; closed months and future months cannot be chosen.
+     */
+    public function moveStart(AccessContext $ctx, string $area, int $id, string $since): void
+    {
+        abort_unless($ctx->role === 'super_hc', 403);
+        ['column' => $column, 'label' => $label] = OrganizationRules::AREAS[$area];
+        $current = DB::table('scope_assignments')->where($column, $id)->whereNull('revoked_at')->lockForUpdate()->first();
+        if (! $current) {
+            throw new BusinessRule('HEAD_MISSING', "{$label} ini belum memiliki kepala.", 422);
+        }
+        $wib = fn (string $utc) => CarbonImmutable::parse($utc, 'UTC')->setTimezone('Asia/Jakarta');
+        $from = CarbonImmutable::parse($since, 'Asia/Jakarta')->startOfMonth();
+        $was = $wib($current->assigned_at)->startOfMonth();
+        if ($from->equalTo($was)) {
+            return;
+        }
+        $earliest = $this->rules->earliestPlacementMonth();
+        if ($from->format('Y-m-d') < $earliest) {
+            throw new BusinessRule('PAST_PLACEMENT', 'Bulan mulai menjabat paling awal '.$this->label($earliest).'; periode yang sudah ditutup tidak diubah.', 422);
+        }
+        if ($from->format('Y-m-d') > $this->rules->month()) {
+            throw new BusinessRule('FUTURE_START', 'Bulan mulai menjabat tidak boleh setelah bulan ini.', 422);
+        }
+        $start = $from->utc()->format('Y-m-d H:i:s.u');
+        $other = DB::table('scope_assignments as s')->join('users as u', 'u.id', '=', 's.user_id')->where('s.id', '<>', $current->id)
+            ->where('s.revoked_at', '>', $start)->where(fn ($q) => $q->where("s.$column", $id)->orWhere('s.user_id', $current->user_id))
+            ->orderByDesc('s.revoked_at')->first(['s.user_id', 's.revoked_at', 'u.name']);
+        if ($other) {
+            throw new BusinessRule('HEAD_OVERLAP', (int) $other->user_id === (int) $current->user_id
+                ? "Akun ini masih memimpin area lain hingga {$this->label($wib($other->revoked_at)->format('Y-m-d'))}."
+                : "{$label} ini masih dipimpin {$other->name} hingga {$this->label($wib($other->revoked_at)->format('Y-m-d'))}.", 422);
+        }
+        // Months between the old and the new start must not hold assessments of this area or of this head.
+        [$low, $high] = $from->lessThan($was) ? [$from, $was] : [$was, $from];
+        $assessed = DB::table('assessments as a')->join('assessment_cycles as c', 'c.id', '=', 'a.cycle_id')
+            ->where('c.assessment_month', '>=', $low->format('Y-m-d'))->where('c.assessment_month', '<', $high->format('Y-m-d'))
+            ->where(fn ($q) => $q->where("a.$column", $id)->orWhere('a.subject_user_id', $current->user_id))->exists();
+        if ($assessed) {
+            throw new BusinessRule('PLACEMENT_IN_USE', 'Sudah ada penilaian pada rentang bulan tersebut; bulan mulai menjabat tidak dapat diubah.', 422);
+        }
+        DB::table('scope_assignments')->where('id', $current->id)->update(['assigned_at' => $start]);
+        $after = (array) DB::table('scope_assignments')->where('id', $current->id)->first();
+        $this->audit->record($ctx, $area, $id, 'head.start_changed', (array) $current, $after, 'Ubah bulan mulai menjabat');
+    }
+
+    private function label(string $date): string
+    {
+        return CarbonImmutable::parse($date)->locale('id')->translatedFormat('F Y');
     }
 
     /** Assignment history of an area and of its current head, newest first. */

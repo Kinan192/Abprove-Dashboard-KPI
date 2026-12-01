@@ -21,6 +21,7 @@
 <p class="notice text-xs" data-head-help></p>
 </div>
 <div data-entity-for="division,unit" class="org-head-current" data-head-current hidden><div><span class="text-xs text-muted">Kepala saat ini</span><strong data-head-current-name></strong></div><button class="btn" type="button" data-head-change-open>Ubah kepala…</button></div>
+<div data-entity-for="division,unit" data-head-since hidden><x-abprove.flow-input name="headSince" label="Kepala mulai menjabat sejak" type="month" :required="true" placeholder="TTTT-BB"/><p class="mt-1 text-xs text-muted" data-head-since-help></p></div>
 <div data-entity-for="staff" class="space-y-4">
 <x-abprove.flow-input name="positionId" label="Jabatan pekerjaan" type="select" data-searchable :required="true"/>
 <x-abprove.flow-input name="unitId" label="Unit penempatan" type="select" data-searchable :required="true"/>
