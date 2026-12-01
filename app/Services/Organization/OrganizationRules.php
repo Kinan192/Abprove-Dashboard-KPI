@@ -20,12 +20,18 @@ class OrganizationRules
         return now('Asia/Jakarta')->startOfMonth()->format('Y-m-d');
     }
 
-    /** Earliest month a placement may start: the current month or the oldest open cycle. */
+    /**
+     * Earliest month a placement may start: the current month, or the oldest period still in progress (planned or
+     * open) after the last closed one. A month is assessed after it ends, so in December the November period is
+     * usually the one being prepared; staff added then must be able to start in November. Closed months stay sealed.
+     */
     public function earliestPlacementMonth(): string
     {
-        $open = DB::table('assessment_cycles')->where('status', 'open')->min('assessment_month');
+        $closed = DB::table('assessment_cycles')->where('status', 'closed')->max('assessment_month');
+        $active = DB::table('assessment_cycles')->where('status', '<>', 'closed')
+            ->when($closed !== null, fn ($q) => $q->where('assessment_month', '>', $closed))->min('assessment_month');
 
-        return $open !== null && $open < $this->month() ? substr($open, 0, 10) : $this->month();
+        return $active !== null && $active < $this->month() ? substr($active, 0, 10) : $this->month();
     }
 
     public function active(string $table, int $id): object

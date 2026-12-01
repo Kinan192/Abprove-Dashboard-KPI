@@ -47,7 +47,7 @@ class WorkspaceQuery
 
         $cycles = DB::table('assessment_cycles')->select('id', 'assessment_month', 'status', 'opens_at', 'submission_due_at', 'approval_due_at', 'closes_at', 'workspace_managed')
             ->orderBy('assessment_month')->get();
-        $selected = $cycles->firstWhere('assessment_month', ($cycleKey ?? now('Asia/Jakarta')->format('Y-m')).'-01') ?? $cycles->last();
+        $selected = self::selectCycle($cycles, $cycleKey);
         $month = CarbonImmutable::parse($selected->assessment_month ?? now('Asia/Jakarta')->format('Y-m-01'));
         $first = match ($definition['window']) {
             'previous' => $month->subMonth(),
@@ -170,6 +170,29 @@ class WorkspaceQuery
         return $payload;
     }
 
+    /**
+     * The cycle a workspace shows: the requested month (default: this month, WIB), else the latest cycle.
+     *
+     * @param  Collection<int, object>  $cycles  ordered by assessment_month
+     */
+    public static function selectCycle(Collection $cycles, ?string $cycleKey): ?object
+    {
+        return $cycles->firstWhere('assessment_month', ($cycleKey ?? now('Asia/Jakarta')->format('Y-m')).'-01') ?? $cycles->last();
+    }
+
+    /**
+     * Selected cycle of a page before its workspace loads (`cycle` of the workspace response and its id), so the
+     * client can request the page's other data in parallel with the workspace. Same rules as build().
+     *
+     * @return array{key: string, id: int|null}
+     */
+    public static function pageCycle(?string $cycleKey): array
+    {
+        $selected = self::selectCycle(DB::table('assessment_cycles')->select('id', 'assessment_month')->orderBy('assessment_month')->get(), $cycleKey);
+
+        return ['key' => substr($selected->assessment_month ?? now('Asia/Jakarta')->format('Y-m-01'), 0, 7), 'id' => $selected ? (int) $selected->id : null];
+    }
+
     /** Sealed templates of the scope, with person publications; bounded to [start, end] unless $range is null. */
     private function kpis(AccessContext $ctx, Collection $employees, Collection $unitHeads, ?array $range): array
     {
@@ -217,14 +240,19 @@ class WorkspaceQuery
     {
         $categories = DB::table('cycle_categories')->select('cycle_id', 'code', 'label', 'lower_bound', 'upper_bound')->orderBy('sort_order')->get()->groupBy('cycle_id');
         $date = fn ($s) => ($s instanceof \DateTimeInterface ? CarbonImmutable::instance($s) : CarbonImmutable::parse($s, 'UTC'))->setTimezone('Asia/Jakarta')->format('Y-m-d\TH:i');
+        // One query each for the division's units and every cycle's extensions, not one per cycle.
+        $divisionUnits = $ctx->role === 'kepala_divisi' ? DB::table('units')->where('division_id', $ctx->divisionId)->pluck('id') : collect();
+        if (in_array($ctx->role, ['kepala_unit', 'kepala_divisi'], true)) {
+            $this->deadlines->preload($cycles->pluck('id'));
+        }
 
-        return $cycles->map(function ($x) use ($categories, $date, $ctx) {
+        return $cycles->map(function ($x) use ($categories, $date, $ctx, $divisionUnits) {
             $ranges = ($categories[$x->id] ?? collect())->map(fn ($c) => ['code' => $c->code, 'label' => $c->label, 'lower' => (float) $c->lower_bound, 'upper' => $c->upper_bound === null ? null : (float) $c->upper_bound])->values()->all();
 
             $mine = match ($ctx->role) {
                 'kepala_unit' => ['submission' => $date($this->deadlines->submission($x, $ctx->unitId)), 'resubmission' => $date($this->deadlines->forAction($x, 'kepala_unit', $ctx->divisionId, $ctx->unitId, 'resubmit'))],
                 'kepala_divisi' => ['approval' => $date($this->deadlines->divisionApproval($x, $ctx->divisionId)),
-                    'units' => DB::table('units')->where('division_id', $ctx->divisionId)->pluck('id')->mapWithKeys(fn ($id) => [(string) $id => $date($this->deadlines->approval($x, $ctx->divisionId, (int) $id))])->all()],
+                    'units' => $divisionUnits->mapWithKeys(fn ($id) => [(string) $id => $date($this->deadlines->approval($x, $ctx->divisionId, (int) $id))])->all()],
                 default => null,
             };
 
@@ -242,34 +270,71 @@ class WorkspaceQuery
     {
         $mapped = [];
         $templates = [];
+        // Raw captured definition (template + item snapshot columns) => its snapshot key. Most sheets of a month share
+        // a few definitions, so each distinct one is decoded and hashed once instead of once per sheet.
+        $snapshotKeys = [];
+        // Length-prefixed raw values, "~" for NULL: unambiguous without decoding anything.
+        $raw = fn ($value) => $value === null ? '~' : strlen((string) $value).':'.$value;
         foreach ($assessments->chunk(500) as $chunk) {
-            $items = DB::table('assessment_items')->select(self::ITEM_COLUMNS)->whereIn('assessment_id', $chunk->pluck('id'))
-                ->orderBy('assessment_id')->orderBy('sort_order')->get()->groupBy('assessment_id');
+            $keyOf = [];
+            // Plain array grouping: Collection::groupBy() over ~5,000 item rows per chunk was a visible share of the read.
+            $items = [];
+            foreach (DB::table('assessment_items')->select(self::ITEM_COLUMNS)->whereIn('assessment_id', $chunk->pluck('id'))
+                ->orderBy('assessment_id')->orderBy('sort_order')->get() as $item) {
+                $items[$item->assessment_id][] = $item;
+            }
             foreach ($chunk as $a) {
-                $rows = ($items[$a->id] ?? collect())->values();
-                $snapshot = ['id' => (string) $a->kpi_template_id, 'name' => $a->template_name_snapshot, 'version' => $a->template_version_snapshot,
-                    'items' => $rows->map(fn ($i) => ['id' => (string) $i->source_kpi_item_id, 'pillar' => $i->pillar_snapshot, 'name' => $i->kpi_name_snapshot, 'target' => $i->target_snapshot,
-                        'weight' => (float) $i->weight_percent_snapshot, 'numerator' => $i->numerator_snapshot ?? '', 'denominator' => $i->denominator_snapshot ?? '', 'formula' => $i->formula_snapshot ?? '',
-                        'config' => $i->definition_snapshot === null ? null : json_decode($i->definition_snapshot, true)])->all()];
-                // Share only identical captured definitions, including historical snapshots.
-                $snapshotKey = hash('xxh128', json_encode($snapshot, JSON_THROW_ON_ERROR));
-                $templates[$snapshotKey] ??= $snapshot;
-                $person = $a->assessment_kind === 'member' ? 'EMP-'.$a->employee_id : 'HEAD-'.$a->subject_user_id;
-                $entry = ['id' => $a->id, 'lockVersion' => $a->lock_version, 'status' => self::STATUS[$a->status],
+                $rows = $items[$a->id] ?? [];
+                $definition = $raw($a->kpi_template_id).$raw($a->template_name_snapshot).$raw($a->template_version_snapshot);
+                foreach ($rows as $i) {
+                    $definition .= '|'.$raw($i->source_kpi_item_id).$raw($i->pillar_snapshot).$raw($i->kpi_name_snapshot).$raw($i->target_snapshot).$raw($i->weight_percent_snapshot)
+                        .$raw($i->numerator_snapshot).$raw($i->denominator_snapshot).$raw($i->formula_snapshot).$raw($i->definition_snapshot);
+                }
+                if (! isset($snapshotKeys[$definition])) {
+                    $snapshot = ['id' => (string) $a->kpi_template_id, 'name' => $a->template_name_snapshot, 'version' => $a->template_version_snapshot, 'items' => []];
+                    foreach ($rows as $i) {
+                        $snapshot['items'][] = ['id' => (string) $i->source_kpi_item_id, 'pillar' => $i->pillar_snapshot, 'name' => $i->kpi_name_snapshot, 'target' => $i->target_snapshot,
+                            'weight' => (float) $i->weight_percent_snapshot, 'numerator' => $i->numerator_snapshot ?? '', 'denominator' => $i->denominator_snapshot ?? '', 'formula' => $i->formula_snapshot ?? '',
+                            'config' => $i->definition_snapshot === null ? null : json_decode($i->definition_snapshot, true)];
+                    }
+                    // Share only identical captured definitions, including historical snapshots.
+                    $snapshotKey = hash('xxh128', json_encode($snapshot, JSON_THROW_ON_ERROR));
+                    $templates[$snapshotKey] ??= $snapshot;
+                    $snapshotKeys[$definition] = $snapshotKey;
+                }
+                $keyOf[$a->id] = $snapshotKeys[$definition];
+            }
+            foreach ($chunk as $a) {
+                $rows = $items[$a->id] ?? [];
+                $values = [];
+                $inputs = [];
+                $proposals = [];
+                $reviewed = [];
+                $hasInputs = false;
+                $hasReviewed = false;
+                foreach ($rows as $i) {
                     // Scores in force: the division head's reviewed score, else the unit head's proposal.
-                    'values' => $rows->map(fn ($i) => (float) ($i->reviewed_score ?? $i->computed_score ?? $i->score))->all(),
+                    $values[] = (float) ($i->reviewed_score ?? $i->computed_score ?? $i->score);
+                    $inputs[] = $i->measurement_inputs === null ? null : json_decode($i->measurement_inputs, true);
+                    $proposals[] = (float) ($i->computed_score ?? $i->score);
+                    $reviewed[] = $i->reviewed_score === null ? null : (float) $i->reviewed_score;
+                    $hasInputs = $hasInputs || $i->measurement_inputs !== null;
+                    $hasReviewed = $hasReviewed || $i->reviewed_score !== null;
+                }
+                $person = $a->assessment_kind === 'member' ? 'EMP-'.$a->employee_id : 'HEAD-'.$a->subject_user_id;
+                $entry = ['id' => $a->id, 'lockVersion' => $a->lock_version, 'status' => self::STATUS[$a->status], 'values' => $values,
                     'positive' => $a->positive_finding ?? '', 'negative' => $a->negative_finding ?? '', 'reason' => $a->return_reason ?? '', 'serverTotal' => $a->total_score_raw,
                     'identity' => ['name' => $a->employee_name_snapshot, 'nip' => $a->nip_snapshot, 'job' => $a->position_name_snapshot, 'unitName' => $a->unit_name_snapshot, 'divisionName' => $a->division_name_snapshot],
                     'scope' => ['unitId' => (string) $a->unit_id, 'divisionId' => (string) $a->division_id],
                     'category' => $a->status === 'final' ? ['label' => $a->category_label_snapshot, 'key' => $a->category_code_snapshot] : null,
-                    'snapshotKey' => $snapshotKey];
-                if ($rows->contains(fn ($i) => $i->measurement_inputs !== null)) {
-                    $entry['inputs'] = $rows->map(fn ($i) => $i->measurement_inputs === null ? null : json_decode($i->measurement_inputs, true))->all();
+                    'snapshotKey' => $keyOf[$a->id]];
+                if ($hasInputs) {
+                    $entry['inputs'] = $inputs;
                 }
-                if ($rows->contains(fn ($i) => $i->reviewed_score !== null)) {
+                if ($hasReviewed) {
                     // Unit head proposals and division head reviewed scores (null = proposal applies), by item order.
-                    $entry['proposals'] = $rows->map(fn ($i) => (float) ($i->computed_score ?? $i->score))->all();
-                    $entry['reviewed'] = $rows->map(fn ($i) => $i->reviewed_score === null ? null : (float) $i->reviewed_score)->all();
+                    $entry['proposals'] = $proposals;
+                    $entry['reviewed'] = $reviewed;
                 }
                 if ($a->return_notes !== null) {
                     // Division head notes per KPI of the current return, keyed by source KPI item id.

@@ -1314,4 +1314,8 @@ function init(c, s) {
     });
     render().catch(fail);
 }
-export { prepare as prepareKpiWorkspace, init as initKpiWorkspace };
+/** Starts prepare()'s document request during page load (same path; the selected cycle comes with the page). */
+function prefetch(c) {
+    if (c.cycle) c.api.prefetch(endpoint(params().get('cycle') || c.cycle.key, screenOf(c)));
+}
+export { prepare as prepareKpiWorkspace, init as initKpiWorkspace, prefetch as prefetchKpiWorkspace };

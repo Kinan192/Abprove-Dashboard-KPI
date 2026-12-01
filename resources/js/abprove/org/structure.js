@@ -18,6 +18,8 @@ import {
     currentMonth,
     placementNow,
     scheduledPlacement,
+    earliestPlacementMonth,
+    movableStart,
 } from './shared';
 
 const KINDS = {
@@ -238,6 +240,21 @@ export function initStructure(c, s) {
         if (type === 'staff') {
             field(form, 'unitId').disabled = !!r;
             setLabel(field(form, 'unitId'), r ? 'Unit saat ini (gunakan Mutasi untuk memindahkan)' : 'Unit penempatan');
+            // Staff appear in the KPI of a period only from their start month. A month is assessed after it ends,
+            // so the default is the oldest period still in progress (e.g. November while adding staff in December).
+            const earliest = earliestPlacementMonth(s),
+                start = r ? movableStart(r) : null,
+                from = field(form, 'from');
+            $('[data-staff-start]', form).hidden = !!r && !start;
+            from.disabled = !!r && !start;
+            from.min = start && start.from < earliest ? start.from : earliest;
+            from.value = start ? start.from : earliest;
+            text(
+                form,
+                '[data-staff-start-help]',
+                `Staf tampil di KPI & Periode mulai bulan ini. Paling awal ${monthLabel(earliest)}.` +
+                    (r ? ' Bisa diubah selama staf belum dimutasi dan belum dinilai.' : ''),
+            );
         }
         syncHeadPick();
         text(document, '#entity-dialog-title', `${r ? 'Ubah' : 'Tambah'} ${config.title}`);
@@ -259,6 +276,7 @@ export function initStructure(c, s) {
                 nip: field(form, 'nip').value.trim(),
                 position_id: +field(form, 'positionId').value,
                 ...(r ? {} : { unit_id: +field(form, 'unitId').value }),
+                ...(field(form, 'from').disabled || !field(form, 'from').value ? {} : { effective_from: `${field(form, 'from').value}-01` }),
             });
         else payload.name = name;
         if (type === 'unit') payload.division_id = +field(form, 'divisionId').value;

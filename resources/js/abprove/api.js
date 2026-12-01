@@ -6,6 +6,19 @@ export function createApi(c) {
         writing = false;
     let workspaceUpdates = [],
         refreshRequired = false;
+    /** GET responses requested ahead of the code that needs them (path => {promise, at}); see prefetch(). */
+    const prefetched = new Map(),
+        PREFETCH_TTL = 30000;
+    /**
+     * Starts a GET now so a page's second request runs in parallel with the workspace instead of after it. The next
+     * request() of exactly the same path takes the result; nothing else changes for the caller.
+     */
+    function prefetch(path) {
+        if (prefetched.has(path)) return;
+        const promise = request(path, 'GET', null, { quiet: true });
+        promise.catch(() => {});
+        prefetched.set(path, { promise, at: Date.now() });
+    }
     function reportRequested() {
         const query = new URLSearchParams(location.search);
         return (
@@ -41,6 +54,13 @@ export function createApi(c) {
      * `options.keepalive`: lets the request finish while the page unloads.
      */
     async function request(path, method = 'GET', data = null, options = {}) {
+        const early = method === 'GET' ? prefetched.get(path) : null;
+        if (early) {
+            // Started during page load (prefetch); used once, and a failed prefetch is simply requested again.
+            prefetched.delete(path);
+            if (Date.now() - early.at < PREFETCH_TTL)
+                return early.promise.catch(() => request(path, method, data, options));
+        }
         const form = data instanceof FormData,
             quiet = !!options.quiet;
         const headers = {
@@ -179,5 +199,5 @@ export function createApi(c) {
             buttons.forEach((b) => (b.disabled = false));
         }
     }
-    return { request, perform, prefix, reportRequested, takeWorkspaceUpdates };
+    return { request, prefetch, perform, prefix, reportRequested, takeWorkspaceUpdates };
 }

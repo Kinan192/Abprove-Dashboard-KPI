@@ -24,6 +24,7 @@
 <div data-entity-for="staff" class="space-y-4">
 <x-abprove.flow-input name="positionId" label="Jabatan pekerjaan" type="select" data-searchable :required="true"/>
 <x-abprove.flow-input name="unitId" label="Unit penempatan" type="select" data-searchable :required="true"/>
+<div data-staff-start><x-abprove.flow-input name="from" label="Mulai dinilai sejak" type="month" :required="true" placeholder="TTTT-BB"/><p class="mt-1 text-xs text-muted" data-staff-start-help></p></div>
 <p class="notice text-xs">Staf tidak memiliki akun login. KPI staf ditetapkan Super HC melalui pola KPI.</p>
 </div>
 <label class="flex items-center gap-3 text-sm"><input type="checkbox" name="active" checked class="size-4 accent-primary">Aktif</label>

@@ -16,7 +16,8 @@ class KpiWorkspaceDocument
     public function load(bool $lock = false): array
     {
         $query = fn () => DB::table('kpi_workspace_documents')->where('scope_key', self::SCOPE);
-        if (! $query()->exists()) {
+        $row = ($lock ? $query()->lockForUpdate() : $query())->first();
+        if (! $row) {
             DB::table('kpi_workspace_documents')->insertOrIgnore([
                 'scope_key' => self::SCOPE,
                 'revision' => 0,
@@ -24,8 +25,8 @@ class KpiWorkspaceDocument
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
+            $row = ($lock ? $query()->lockForUpdate() : $query())->firstOrFail();
         }
-        $row = ($lock ? $query()->lockForUpdate() : $query())->firstOrFail();
 
         return ['id' => (int) $row->id, 'revision' => (int) $row->revision, 'data' => json_decode($row->data, true, 512, JSON_THROW_ON_ERROR)];
     }

@@ -401,6 +401,23 @@ function periodWorkbook(d, XL, actorName) {
     ];
     return { sheets, csv };
 }
+/** First page of the notifications page; `filter` may come from the link (?filter=). */
+function notificationDefaults() {
+    const filter = new URLSearchParams(location.search).get('filter');
+    return {
+        page: 1,
+        perPage: 10,
+        filter: ['all', 'unread', 'action', 'reminder', 'monitor'].includes(filter) ? filter : 'all',
+    };
+}
+const notificationsPath = (cycleId, state) =>
+    '/data/notifications?' +
+    new URLSearchParams({ cycle_id: cycleId, page: state.page, per_page: state.perPage, filter: state.filter });
+/** Notifications page: its first page is requested during page load with the cycle the page was rendered for. */
+export function prefetchNotifications(c) {
+    if (c.cycle?.id && document.querySelector('[data-notification-page]'))
+        c.api.prefetch(notificationsPath(c.cycle.id, notificationDefaults()));
+}
 export function initFlowReports(c, s, a, link) {
     const year = s.cycleKey.slice(0, 4),
         months = Array.from(
@@ -521,15 +538,7 @@ export function initFlowReports(c, s, a, link) {
      * one, `reminder` rows (own scoring not started) and `monitor` rows (Super HC overview) are summarised per
      * group. The bell counts unread action rows plus one per reminder group with something unread.
      */
-    const notificationState = {
-        page: 1,
-        perPage: 10,
-        filter: ['all', 'unread', 'action', 'reminder', 'monitor'].includes(
-            new URLSearchParams(location.search).get('filter'),
-        )
-            ? new URLSearchParams(location.search).get('filter')
-            : 'all',
-    };
+    const notificationState = notificationDefaults();
     let notificationRequest;
     /** Relative time for recent events, the date for older ones (WIB). */
     function ago(iso) {
@@ -675,13 +684,7 @@ export function initFlowReports(c, s, a, link) {
         root.setAttribute('aria-busy', 'true');
         try {
             const result = await s.api.request(
-                '/data/notifications?' +
-                    new URLSearchParams({
-                        cycle_id: cycle.dbId,
-                        page: notificationState.page,
-                        per_page: notificationState.perPage,
-                        filter: notificationState.filter,
-                    }),
+                notificationsPath(cycle.dbId, notificationState),
                 'GET',
                 null,
                 { signal: controller.signal },

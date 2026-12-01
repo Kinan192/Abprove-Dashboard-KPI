@@ -22,13 +22,15 @@ export const currentMonth = () => wibMonth.format(new Date()).slice(0, 7);
 
 /** Earliest placement month ("YYYY-MM"), as OrganizationRules::earliestPlacementMonth(). */
 export function earliestPlacementMonth(s) {
-    const now = currentMonth();
-    const open = s.data.cycles
-        .filter((cycle) => cycle.status === 'open')
-        .map((cycle) => cycle.id)
-        .sort()[0];
-    return open && open < now ? open : now;
+    const now = currentMonth(),
+        months = (status) => s.data.cycles.filter(status).map((cycle) => cycle.id).sort(),
+        closed = months((cycle) => cycle.status === 'closed').at(-1) || '';
+    const active = months((cycle) => cycle.status !== 'closed').find((id) => id > closed);
+    return active && active < now ? active : now;
 }
+
+/** First placement whose start month may still change: the only one (the server also refuses it once assessed). */
+export const movableStart = (staff) => (staff.placements.length === 1 ? staff.placements[0] : null);
 
 /** Placement in force this month, else the latest one (staff placed only in the future). */
 export const placementNow = (s, staff) =>

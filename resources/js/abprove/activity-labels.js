@@ -36,6 +36,7 @@ const exact = {
     'cycle.deleted': 'Menghapus periode',
     'employee.placed': 'Menempatkan staf',
     'employee.transferred': 'Memindahkan staf',
+    'employee.start_changed': 'Mengubah bulan mulai dinilai staf',
     'head.assigned': 'Menetapkan penanggung jawab',
     'head.replaced': 'Mengganti kepala area',
     'head.moved': 'Memindahkan kepala ke area lain',

@@ -2,6 +2,7 @@
 
 namespace App\ViewModels;
 
+use App\Queries\WorkspaceQuery;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -227,8 +228,14 @@ class AbproveDesign
     {
         $profile = $this->dataProfile();
 
+        $cycle = request()->query('cycle');
+        $cycle = is_string($cycle) && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/D', $cycle) ? $cycle : (request()->has('cycle') ? false : null);
+
         return ['mode' => 'live-v3', 'role' => $this->role, 'page' => $this->page, 'month' => $this->month, 'state' => '', 'review' => false,
             'workspaceProfile' => $profile, 'sections' => self::WORKSPACE_PROFILES[$profile]['sections'],
+            // Selected cycle as the workspace will report it: lets the page fetch its other data in parallel.
+            // Null for Admin and for an invalid ?cycle (the workspace request reports that error).
+            'cycle' => $this->isAdmin() || $cycle === false ? null : WorkspaceQuery::pageCycle($cycle),
             'links' => collect(self::VIEWS[$this->role])->mapWithKeys(fn ($v) => [$v => $this->link($v)])->all(), 'actor' => $this->actor];
     }
 }

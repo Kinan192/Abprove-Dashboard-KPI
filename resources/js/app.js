@@ -6,7 +6,7 @@ import { createFlowStore, workspaceQuery } from './abprove/flow-store';
 import { initFlowRuntime } from './abprove/flow-runtime';
 import { initFlowAssessments } from './abprove/flow-assessments';
 
-import { initFlowReports } from './abprove/flow-reports';
+import { initFlowReports, prefetchNotifications } from './abprove/flow-reports';
 import { createApi } from './abprove/api';
 
 document.documentElement.dataset.brandAsset = markUrl;
@@ -56,22 +56,32 @@ async function start() {
         return;
     }
     if (config) {
+        config.api = createApi(config);
+        // A page's own data that needs only the selected cycle (config.cycle) is requested as soon as its module
+        // is loaded, in parallel with the workspace instead of after it (see api.prefetch).
+        const early = (module, prefetch) =>
+            module.then((m) => {
+                m[prefetch]?.(config);
+                return m;
+            });
+        prefetchNotifications(config);
         const features = Promise.all([
             $('[data-org-body],[data-flow-activities]')
-                ? import('./abprove/flow-org')
+                ? early(import('./abprove/flow-org'), 'prefetchOrganization')
                 : null,
             $('[data-flow-kpi]')
                 ? import('./abprove/flow-kpi')
                 : null,
             $('[data-insights-root]') ? import('./abprove/insights') : null,
             $('[data-goal-prototype]')
-                ? import('./kpi-workspace/index.js')
+                ? early(import('./kpi-workspace/index.js'), 'prefetchKpiWorkspace')
                 : null,
-            $('[data-role-dashboard]') ? import('./abprove/dashboard') : null,
+            $('[data-role-dashboard]')
+                ? early(import('./abprove/dashboard'), 'prefetchDashboard')
+                : null,
             $('[data-extensions-root]') ? import('./abprove/extensions') : null,
         ]);
         {
-            config.api = createApi(config);
             const root = document.querySelector('main');
             root?.setAttribute('aria-busy', 'true');
             try {

@@ -130,7 +130,7 @@ class PlacementService
         $from = $data['effective_from'];
         $rows = DB::table('employee_placements')->where('employee_id', $employee)->orderBy('effective_from')->lockForUpdate()->get();
         $earliest = $this->rules->earliestPlacementMonth();
-        if ($rows->isNotEmpty() && $from < $earliest) {
+        if ($from < $earliest) {
             throw new BusinessRule('PAST_PLACEMENT', 'Bulan efektif paling awal '.$this->label($earliest).'; histori tidak ditulis mundur.', 422);
         }
         $old = $this->covering($rows, $from);
@@ -159,6 +159,37 @@ class PlacementService
         $this->audit->record($ctx, 'employee', $employee, $old ? 'employee.transferred' : 'employee.placed', $old ? (array) $old : null, $result + $name + $batch, $data['reason']);
 
         return $result;
+    }
+
+    /**
+     * Changes the month a staff member starts being assessed, while they still have only their first placement and
+     * no assessment uses it (e.g. a staff member added in December who belongs to the November period).
+     */
+    public function moveStart(AccessContext $ctx, int $employee, string $from): void
+    {
+        $rows = DB::table('employee_placements')->where('employee_id', $employee)->lockForUpdate()->get();
+        if ($rows->count() !== 1 || $rows[0]->effective_from === $from) {
+            if ($rows->count() > 1) {
+                throw new BusinessRule('START_LOCKED', 'Staf sudah pernah dimutasi; bulan mulai tidak dapat diubah. Gunakan Mutasi.', 422);
+            }
+
+            return;
+        }
+        $placement = $rows[0];
+        $earliest = $this->rules->earliestPlacementMonth();
+        if ($from < $earliest) {
+            throw new BusinessRule('PAST_PLACEMENT', 'Bulan mulai paling awal '.$this->label($earliest).'; periode yang sudah ditutup tidak diubah.', 422);
+        }
+        if ($placement->effective_until && $from > $placement->effective_until) {
+            throw new BusinessRule('PLACEMENT_OVERLAP', 'Bulan mulai melewati akhir penempatan ('.$this->label($placement->effective_until).').', 422);
+        }
+        if (DB::table('assessments')->where('placement_id', $placement->id)->exists()) {
+            throw new BusinessRule('PLACEMENT_IN_USE', 'Staf sudah memiliki penilaian; bulan mulai tidak dapat diubah.', 422);
+        }
+        DB::table('employee_placements')->where('id', $placement->id)->update(['effective_from' => $from]);
+        $after = (array) DB::table('employee_placements')->where('id', $placement->id)->first();
+        $name = ['full_name' => DB::table('employees')->where('id', $employee)->value('full_name')];
+        $this->audit->record($ctx, 'employee', $employee, 'employee.start_changed', (array) $placement, $after + $name, 'Ubah bulan mulai dinilai');
     }
 
     /** Placement history with unit and division names, newest first. */

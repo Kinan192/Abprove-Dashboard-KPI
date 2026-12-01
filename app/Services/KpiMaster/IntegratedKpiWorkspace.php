@@ -3,7 +3,6 @@
 namespace App\Services\KpiMaster;
 
 use App\Exceptions\BusinessRule;
-use App\Models\Assessment;
 use App\Models\AssessmentCycle;
 use App\Models\KpiTemplate;
 use App\Queries\ScopedRecords;
@@ -161,21 +160,27 @@ class IntegratedKpiWorkspace
     private function read(array $stored, AccessContext $context, ?string $month, bool $includeAssessments): array
     {
         $month = $this->isMonth($month) ? $month : now('Asia/Jakarta')->format('Y-m');
-        $document = $this->normalize($stored);
-        $periods = $this->periods($document['periods']);
+        $periods = $this->periods($this->normalize(['periods' => $stored['periods'] ?? []])['periods']);
+        // Only the selected period and the open/planned ones (readiness) are read in full; every other
+        // period of the growing document contributes counts and pillars from a light outline pass.
+        $needed = [$month];
+        foreach ($periods as $period) {
+            if ($period['status'] !== 'closed') {
+                $needed[] = $period['id'];
+            }
+        }
+        $document = $this->normalize($stored, $needed);
         $index = $this->assignmentIndex($document['patternAssignments']);
         $complete = [];
         $summary = [];
         $pillars = [];
-        foreach ($document['patterns'] as $pattern) {
-            $complete[$pattern['id']] = bccomp($this->total($pattern['items']), '100', 4) === 0;
+        foreach ($this->outline($stored) as $pattern) {
+            $complete[$pattern['id']] = $pattern['complete'];
             $summary[$pattern['periodId']] ??= ['patterns' => 0, 'complete' => 0];
             $summary[$pattern['periodId']]['patterns']++;
-            $summary[$pattern['periodId']]['complete'] += (int) $complete[$pattern['id']];
-            foreach ($pattern['items'] as $item) {
-                if ($item['pillar'] !== '') {
-                    $pillars[mb_strtolower($item['pillar'])] ??= $item['pillar'];
-                }
+            $summary[$pattern['periodId']]['complete'] += (int) $pattern['complete'];
+            foreach ($pattern['pillars'] as $pillar) {
+                $pillars[mb_strtolower($pillar)] ??= $pillar;
             }
         }
         $pillars = array_values($pillars);
@@ -215,6 +220,9 @@ class IntegratedKpiWorkspace
             'positions' => $positions,
             'people' => $people,
             'ineligibleHolders' => $this->ineligibleHolders($month, $this->members($context, $month), $scoped['patternAssignments']),
+            // Active staff whose first placement starts after this month: they appear from their start month only.
+            'upcomingStaff' => (int) DB::table('employees as e')->where('e.is_active', true)
+                ->whereRaw('(SELECT MIN(p.effective_from) FROM employee_placements p WHERE p.employee_id = e.id) > ?', [$month.'-01'])->count(),
             'legacyTemplates' => $this->legacyTemplates($month, $people, $document['patterns'], $periods),
             'assessmentsLoaded' => $includeAssessments,
             'assessments' => [],
@@ -369,7 +377,17 @@ class IntegratedKpiWorkspace
     private function assessments(array $data, array $assigned): array
     {
         $month = $data['selectedMonth'];
-        $rows = Assessment::whereHas('cycle', fn ($q) => $q->where('assessment_month', $month.'-01'))->with('items')->get();
+        // Plain rows instead of Assessment/AssessmentItem models: a month holds every staff member's sheet with all
+        // of its items, and hydrating them as models was most of this read.
+        // Explicit order of the monitoring list: status, division, unit (the order the earlier query returned through
+        // the cycle/status/scope index).
+        $rows = DB::table('assessments as a')->join('assessment_cycles as c', 'c.id', '=', 'a.cycle_id')->where('c.assessment_month', $month.'-01')
+            ->orderBy('a.status')->orderBy('a.division_id')->orderBy('a.unit_id')->orderBy('a.id')
+            ->get(['a.id', 'a.assessment_kind', 'a.employee_id', 'a.subject_user_id', 'a.unit_id', 'a.division_id', 'a.status', 'a.positive_finding', 'a.negative_finding',
+                'a.total_score_raw', 'a.finalized_by', 'a.finalized_by_name_snapshot']);
+        $items = $rows->isEmpty() ? collect() : DB::table('assessment_items')->whereIn('assessment_id', $rows->pluck('id'))->orderBy('assessment_id')->orderBy('sort_order')
+            ->get(['assessment_id', 'source_kpi_item_id', 'kpi_name_snapshot', 'pillar_snapshot', 'weight_percent_snapshot', 'target_snapshot', 'definition_snapshot', 'measurement_inputs', 'score', 'computed_score', 'reviewed_score'])
+            ->groupBy('assessment_id');
         // Finalizer name frozen at Final time; legacy rows (no snapshot) fall back to the account's current name.
         $finalizers = DB::table('users')->whereIn('id', $rows->whereNull('finalized_by_name_snapshot')->pluck('finalized_by')->filter()->unique())->pluck('name', 'id');
         $period = collect($data['periods'])->firstWhere('id', $month);
@@ -381,12 +399,15 @@ class IntegratedKpiWorkspace
             $inputs = [];
             // Division head corrections: they replace the unit head's proposal (still shown) in totals.
             $reviewed = [];
-            foreach ($assessment->items as $item) {
-                $definition = $item->definition_snapshot ?? ['id' => 'business-item-'.$item->source_kpi_item_id, 'name' => $item->kpi_name_snapshot, 'pillar' => $item->pillar_snapshot, 'method' => 'manual', 'weight' => (float) $item->weight_percent_snapshot, 'target' => $item->target_snapshot, 'periodId' => $month];
+            foreach ($items[$assessment->id] ?? [] as $item) {
+                $definition = ($item->definition_snapshot === null ? null : json_decode($item->definition_snapshot, true))
+                    ?? ['id' => 'business-item-'.$item->source_kpi_item_id, 'name' => $item->kpi_name_snapshot, 'pillar' => $item->pillar_snapshot, 'method' => 'manual', 'weight' => (float) $item->weight_percent_snapshot, 'target' => $item->target_snapshot, 'periodId' => $month];
                 $snapshot[] = $definition;
-                $inputs[$definition['id']] = $item->measurement_inputs ?? ['value' => (float) $item->score];
-                if (($item->getAttributes()['reviewed_score'] ?? null) !== null) {
-                    $reviewed[$definition['id']] = $item->effectiveScore();
+                // Proposed score as AssessmentItem::score: the formula result, else the manual score.
+                $score = $item->computed_score !== null ? (float) $item->computed_score : (int) $item->score;
+                $inputs[$definition['id']] = ($item->measurement_inputs === null ? null : json_decode($item->measurement_inputs, true)) ?? ['value' => (float) $score];
+                if ($item->reviewed_score !== null) {
+                    $reviewed[$definition['id']] = (float) $item->reviewed_score;
                 }
             }
             $result[$person] = ['id' => 'business-'.$assessment->id, 'dbId' => $assessment->id, 'periodId' => $month, 'personId' => $person, 'subjectType' => $assessment->assessment_kind === 'member' ? 'staff' : 'unit_head',
@@ -455,7 +476,8 @@ class IntegratedKpiWorkspace
             if ($old && $old['periodId'] !== $pattern['periodId']) {
                 $this->invalid("{$label} tidak dapat dipindah ke periode lain. Gunakan Salin pola.");
             }
-            $changed = ! $old || $this->signature($old) !== $this->signature($pattern);
+            // Identical arrays have identical signatures: hash only patterns that differ (other periods are copied as is).
+            $changed = ! $old || ($old !== $pattern && $this->signature($old) !== $this->signature($pattern));
             if ($changed && isset($closed[$pattern['periodId']])) {
                 $this->invalid("{$label}: periode yang ditutup hanya dapat dibaca.");
             }
@@ -709,7 +731,7 @@ class IntegratedKpiWorkspace
         $old = array_column($before['patterns'], null, 'id');
         $new = array_column($input['patterns'], null, 'id');
         foreach ($new as $id => $pattern) {
-            if (! isset($old[$id]) || $this->signature($old[$id]) !== $this->signature($pattern)) {
+            if (! isset($old[$id]) || ($old[$id] !== $pattern && $this->signature($old[$id]) !== $this->signature($pattern))) {
                 $this->audit->record($context, 'kpi_pattern', 0, 'template.applied', $old[$id] ?? null, $pattern);
             }
         }
@@ -741,15 +763,42 @@ class IntegratedKpiWorkspace
         return $index;
     }
 
-    private function normalize(array $document): array
+    /** @param  list<string>|null  $months  keep only the patterns and assignments of these periods (null: all) */
+    private function normalize(array $document, ?array $months = null): array
     {
         $list = fn ($value) => is_array($value) ? array_values(array_filter($value, 'is_array')) : [];
+        $keep = $months === null ? $list : fn ($value) => array_values(array_filter($list($value), fn ($row) => in_array($this->text($row['periodId'] ?? ''), $months, true)));
 
         return [
             'periods' => array_map(fn ($p) => $this->period($p), $list($document['periods'] ?? [])),
-            'patterns' => array_map(fn ($p) => $this->pattern($p), $list($document['patterns'] ?? [])),
-            'patternAssignments' => array_map(fn ($a) => ['periodId' => $this->text($a['periodId'] ?? ''), 'personId' => $this->text($a['personId'] ?? ''), 'patternId' => $this->text($a['patternId'] ?? '')], $list($document['patternAssignments'] ?? [])),
+            'patterns' => array_map(fn ($p) => $this->pattern($p), $keep($document['patterns'] ?? [])),
+            'patternAssignments' => array_map(fn ($a) => ['periodId' => $this->text($a['periodId'] ?? ''), 'personId' => $this->text($a['personId'] ?? ''), 'patternId' => $this->text($a['patternId'] ?? '')], $keep($document['patternAssignments'] ?? [])),
         ];
+    }
+
+    /**
+     * Every stored pattern reduced to what the period summary needs (id, period, 100% weight, pillars), with the
+     * same parsing as normalize() but without building the full items.
+     *
+     * @return list<array{id: string, periodId: string, complete: bool, pillars: list<string>}>
+     */
+    private function outline(array $document): array
+    {
+        $result = [];
+        foreach (is_array($document['patterns'] ?? null) ? array_filter($document['patterns'], 'is_array') : [] as $pattern) {
+            $sum = '0';
+            $pillars = [];
+            foreach (is_array($pattern['items'] ?? null) ? array_filter($pattern['items'], 'is_array') : [] as $item) {
+                $sum = bcadd($sum, number_format((float) $this->weight($item['weight'] ?? null), 4, '.', ''), 4);
+                $pillar = $this->text($item['pillar'] ?? '');
+                if ($pillar !== '') {
+                    $pillars[] = $pillar;
+                }
+            }
+            $result[] = ['id' => $this->text($pattern['id'] ?? ''), 'periodId' => $this->text($pattern['periodId'] ?? ''), 'complete' => bccomp($sum, '100', 4) === 0, 'pillars' => $pillars];
+        }
+
+        return $result;
     }
 
     private function period(array $period): array
@@ -778,7 +827,6 @@ class IntegratedKpiWorkspace
     private function item(array $item): array
     {
         $policy = is_array($item['policy'] ?? null) ? $item['policy'] : [];
-        $weight = $item['weight'] ?? null;
         $variables = [];
         foreach (is_array($item['variables'] ?? null) ? $item['variables'] : [] as $variable) {
             $variable = is_array($variable) ? $variable : [];
@@ -791,7 +839,7 @@ class IntegratedKpiWorkspace
 
         $result = [
             'id' => $this->text($item['id'] ?? ''), 'name' => $this->text($item['name'] ?? ''), 'pillar' => $this->text($item['pillar'] ?? ''), 'method' => $this->text($item['method'] ?? ''),
-            'weight' => is_numeric($weight) && preg_match('/^\d{1,3}(?:\.\d{1,4})?$/D', (string) $weight) ? (float) $weight : null,
+            'weight' => $this->weight($item['weight'] ?? null),
             'variables' => $variables, 'formula' => $this->text($item['formula'] ?? ''), 'target' => $this->number($item['target'] ?? null),
             'unit' => $this->text($item['unit'] ?? ''), 'direction' => $this->text($item['direction'] ?? ''),
             'policy' => ['rule' => $this->text($policy['rule'] ?? ''), 'zeroRule' => $this->text($policy['zeroRule'] ?? ''), 'min' => $this->number($policy['min'] ?? null), 'max' => $this->number($policy['max'] ?? null)],
@@ -825,6 +873,12 @@ class IntegratedKpiWorkspace
         }
 
         return $result;
+    }
+
+    /** KPI weight with at most 3 integer and 4 decimal digits, else null. */
+    private function weight(mixed $value): ?float
+    {
+        return is_numeric($value) && preg_match('/^\d{1,3}(?:\.\d{1,4})?$/D', (string) $value) ? (float) $value : null;
     }
 
     private function text(mixed $value): string

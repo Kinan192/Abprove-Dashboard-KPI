@@ -88,7 +88,10 @@ class OrganizationService
             $writeValues['is_active'] = true;
         }
         if ($id) {
-            DB::table($resource)->where('id', $id)->update($writeValues);
+            // A staff edit may change only the start month (placement), with no column of the row itself.
+            if ($writeValues) {
+                DB::table($resource)->where('id', $id)->update($writeValues);
+            }
         } else {
             $id = DB::table($resource)->insertGetId($writeValues);
         }
@@ -108,6 +111,8 @@ class OrganizationService
                 'unit_id' => $data['unit_id'], 'effective_from' => $data['effective_from'] ?? $this->rules->month(),
                 'expected_placement_id' => null, 'reason' => 'Penempatan awal',
             ], $batch);
+        } elseif ($resource === 'employees' && isset($data['effective_from'])) {
+            $this->placements->moveStart($ctx, $id, $data['effective_from']);
         }
         $after = $this->safeRow($resource, $id);
         $this->audit->record($ctx, $resource, $id, $resource.($old ? '.updated' : '.created'), $old, Arr::except($after, ['history']) + $batch);

@@ -1259,6 +1259,12 @@ function blank(root, message) {
     delete chip.dataset.status;
 }
 
+/** Dashboard summary path of a cycle; prefetched during page load with the cycle the page was rendered for. */
+const dashboardPath = (cycle) => '/data/dashboard?' + new URLSearchParams({ cycle });
+export function prefetchDashboard(c) {
+    if (c.cycle) c.api.prefetch(dashboardPath(c.cycle.key));
+}
+
 export function initDashboard(c, s, link) {
     const root = $('[data-role-dashboard]');
     if (!root) return;
@@ -1275,7 +1281,7 @@ export function initDashboard(c, s, link) {
         $('[data-dashboard-error]').hidden = true;
         try {
             const { data } = await c.api.request(
-                '/data/dashboard?' + new URLSearchParams({ cycle: s.cycleKey }),
+                dashboardPath(s.cycleKey),
                 'GET',
                 null,
                 { signal: controller.signal },

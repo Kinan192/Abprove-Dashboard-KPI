@@ -6,18 +6,22 @@ import { paginate } from '../abprove/pagination';
  * Server-paginated table: filters live in `root` as [data-filter] controls,
  * every change refetches one page from `endpoint` (Laravel paginator JSON).
  */
+const FIRST_PAGE = { page: 1, perPage: 25 };
+/** Query of one page: page, size and every filled `[data-filter]` control of the table root. */
+export function remoteQuery(root, state = FIRST_PAGE) {
+    const params = new URLSearchParams({ page: state.page, per_page: state.perPage });
+    for (const control of $$('[data-filter]', root))
+        if (control.value) params.set(control.dataset.filter, control.value);
+    return params;
+}
+
 export function remoteTable({ api, root, endpoint, key, columns, renderRow, emptyText, onLoaded }) {
     const tbody = $('tbody', root);
-    const state = { page: 1, perPage: 25 };
+    const state = { ...FIRST_PAGE };
     let controller = null;
     let timer = null;
 
-    function filters() {
-        const params = new URLSearchParams({ page: state.page, per_page: state.perPage });
-        for (const control of $$('[data-filter]', root))
-            if (control.value) params.set(control.dataset.filter, control.value);
-        return params;
-    }
+    const filters = () => remoteQuery(root, state);
 
     function message(text) {
         const cell = node('td', text, 'empty text-sm');

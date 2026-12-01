@@ -87,6 +87,25 @@ class DeadlinePolicy
         $this->approved = [];
     }
 
+    /**
+     * Loads the approved extensions of many cycles in one query (one per cycle otherwise), so pages listing
+     * every cycle do not grow by a query per month.
+     *
+     * @param  iterable<int>  $cycleIds
+     */
+    public function preload(iterable $cycleIds): void
+    {
+        $missing = collect($cycleIds)->map(fn ($id) => (int) $id)->reject(fn ($id) => isset($this->approved[$id]))->unique()->values();
+        if ($missing->isEmpty()) {
+            return;
+        }
+        $rows = DB::table('deadline_extensions')->whereIn('cycle_id', $missing)->where('status', 'approved')
+            ->get(['cycle_id', 'role_key', 'division_id', 'unit_id', 'due_at', 'approval_due_at'])->groupBy('cycle_id');
+        foreach ($missing as $id) {
+            $this->approved[$id] = ($rows[$id] ?? collect())->values();
+        }
+    }
+
     private function rows(int $cycleId): Collection
     {
         return $this->approved[$cycleId] ??= DB::table('deadline_extensions')->where('cycle_id', $cycleId)->where('status', 'approved')
