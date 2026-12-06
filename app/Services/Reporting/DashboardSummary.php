@@ -137,6 +137,7 @@ class DashboardSummary
         $step = function (string $key, string $label, $base, ?Collection $areas = null, $extra = null) use ($utc) {
             $base = $utc($base);
             $dates = collect($areas ?? [])->push($base)->when($extra, fn ($c) => $c->push($utc($extra)));
+            /** @var CarbonImmutable $effective never null: $base is always in $dates */
             $effective = $dates->sortDesc()->first();
             $extended = $effective->greaterThan($base);
 

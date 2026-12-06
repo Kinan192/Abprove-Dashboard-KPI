@@ -312,7 +312,10 @@ class DeadlineExtensionService
                 throw new BusinessRule('EXTENSION_DATE', 'Batas persetujuan Kepala Divisi tidak boleh sebelum tenggat Kepala Unit/Ruang.', 422);
             }
             if ($approval->gt($approvalCap)) {
-                $approval = $approvalDate ? throw new BusinessRule('EXTENSION_DATE', 'Batas persetujuan melewati batas persetujuan periode berikutnya ('.$this->label($approvalCap).').', 422) : $approvalCap;
+                if ($approvalDate) {
+                    throw new BusinessRule('EXTENSION_DATE', 'Batas persetujuan melewati batas persetujuan periode berikutnya ('.$this->label($approvalCap).').', 422);
+                }
+                $approval = $approvalCap;
             }
         }
         DB::table('deadline_extensions')->where('id', $row->id)->update([
