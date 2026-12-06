@@ -15,10 +15,10 @@ const MASTER_SHEETS = [
     ['positions', 'Jabatan', 'jabatan'],
 ];
 const GUIDE = [
-    '1. Sheet Staf: satu baris per staf. Kolom nip dan nama_lengkap wajib. kode_jabatan dan kode_unit dipilih dari daftar (dropdown). bulan_efektif ditulis TTTT-BB, misalnya 2026-12; kosong berarti bulan berjalan.',
-    '2. Jabatan, unit atau divisi yang belum ada di aplikasi: tambahkan barisnya di sheet Jabatan, Unit atau Divisi. Isi kode unik (maksimal 32 karakter tanpa spasi, misalnya UNIT-IT) dan namanya. Unit baru wajib mengisi kode_divisi dari sheet Divisi.',
+    '1. Sheet Staf: satu baris per staf. Kolom nip dan nama_lengkap wajib. kode_jabatan dan kode_unit dipilih dari daftar (dropdown). bulan_efektif ditulis TTTT-BB, misalnya 2026-11; kosong berarti periode tertua yang belum ditutup.',
+    '2. Jabatan tetap: KETUA-UNIT (Ketua Unit) atau PELAKSANA (Pelaksana); jabatan baru tidak dapat dibuat. Unit atau divisi yang belum ada di aplikasi: tambahkan barisnya di sheet Unit atau Divisi. Isi kode unik (maksimal 32 karakter tanpa spasi, misalnya UNIT-IT) dan namanya. Unit baru wajib mengisi kode_divisi dari sheet Divisi.',
     '3. Kode yang sudah ada di aplikasi tidak diubah. Kode baru dibuat otomatis saat impor, sebelum staf disimpan.',
-    '4. Boleh mengimpor sheet Divisi, Unit dan Jabatan saja tanpa staf, misalnya untuk menyiapkan seluruh unit lebih dulu.',
+    '4. Boleh mengimpor sheet Divisi dan Unit saja tanpa staf, misalnya untuk menyiapkan seluruh unit lebih dulu.',
     '5. Divisi dan unit baru wajib punya kepala: isi akun_kepala dengan email atau NIP login akun Kepala Divisi atau Kepala Unit/Ruang yang dibuat Admin dan belum memimpin area lain (daftarnya di sheet Akun Kepala). Kolom akun_kepala pada baris yang sudah ada hanya informasi; penggantian kepala dilakukan lewat menu Struktur & Staf.',
     '6. Unggah file di Struktur & Staf > Impor staf. Periksa pratinjau; tidak ada data yang disimpan sampai Anda menekan Impor.',
     '7. Jangan mengubah nama sheet maupun baris judul kolom, dan gunakan teks biasa, bukan formula.',
@@ -92,8 +92,8 @@ export function initStaffImport(s) {
                 validations: [
                     {
                         ref: `C2:C${staffEnd}`,
-                        list: `Jabatan!$A$2:$A$${last(positions.length)}`,
-                        prompt: ['Kode jabatan', 'Pilih dari sheet Jabatan. Jabatan baru: tambahkan dulu di sheet Jabatan.'],
+                        list: `Jabatan!$A$2:$A$${positions.length + 1}`,
+                        prompt: ['Kode jabatan', 'Pilih KETUA-UNIT (Ketua Unit) atau PELAKSANA (Pelaksana).'],
                     },
                     {
                         ref: `D2:D${staffEnd}`,
@@ -106,7 +106,8 @@ export function initStaffImport(s) {
                 name: 'Jabatan',
                 cols: [26, 44],
                 freeze: [0, 1],
-                rows: [head(['kode_jabatan', 'nama_jabatan']), ...positions.map((p) => [text(p.code), text(p.name)]), ...free(2)],
+                // Fixed positions only (Ketua Unit, Pelaksana): no free rows for new ones.
+                rows: [head(['kode_jabatan', 'nama_jabatan']), ...positions.map((p) => [text(p.code), text(p.name)])],
             },
             {
                 name: 'Unit',

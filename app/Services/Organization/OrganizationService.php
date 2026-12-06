@@ -5,6 +5,7 @@ namespace App\Services\Organization;
 use App\Exceptions\BusinessRule;
 use App\Services\Audit\AuditWriter;
 use App\Services\IdentityAccess\AccessContext;
+use App\Support\Positions;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -27,6 +28,9 @@ class OrganizationService
     public function save(AccessContext $ctx, string $resource, ?int $id, array $data, array $batch = []): array
     {
         abort_unless($ctx->role === 'super_hc' && in_array($resource, self::RESOURCES), 403);
+        if ($resource === 'positions') {
+            throw new BusinessRule('POSITIONS_FIXED', Positions::LOCKED_MESSAGE, 422);
+        }
         $old = $id ? (array) DB::table($resource)->where('id', $id)->lockForUpdate()->firstOrFail() : null;
         if (! $id && in_array($resource, ['positions', 'divisions', 'units']) && empty($data['code'])) {
             $data['code'] = strtoupper(substr($resource, 0, 3)).'-'.substr(str_replace('-', '', (string) Str::uuid()), 0, 28);
@@ -140,6 +144,9 @@ class OrganizationService
     public function destroy(AccessContext $ctx, string $resource, int $id): array
     {
         abort_unless($ctx->role === 'super_hc' && in_array($resource, self::RESOURCES), 403);
+        if ($resource === 'positions') {
+            throw new BusinessRule('POSITIONS_FIXED', Positions::LOCKED_MESSAGE, 422);
+        }
         $old = Arr::except($this->safeRow($resource, $id), ['history']);
         DB::table($resource)->where('id', $id)->lockForUpdate()->firstOrFail();
         if ($resource === 'employees') {

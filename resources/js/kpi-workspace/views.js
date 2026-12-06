@@ -3,7 +3,6 @@ import {
     STATUSES,
     PERIOD_STATUSES,
     MONTHS,
-    totals,
     totalWeight,
     kpiErrors,
     monthLabel,
@@ -43,9 +42,8 @@ const STEPS = [
     ['patterns', '2', 'Pola KPI', 'KPI & bobot'],
     ['apply', '3', 'Terapkan pola', 'Pilih penerima'],
     ['matrix', '4', 'Cek bobot', 'Pastikan 100%'],
-    ['monitor', '5', 'Monitoring', 'Pantau hasil'],
 ];
-const STEP_OF = { 'period-edit': 'periods', pattern: 'patterns', holders: 'patterns', import: 'patterns', assessment: 'monitor' };
+const STEP_OF = { 'period-edit': 'periods', pattern: 'patterns', holders: 'patterns', import: 'patterns' };
 const nav = (ctx, screen, label, id = '', className = 'link') =>
     `<a href="${esc(ctx.url(screen, id))}" data-skp-nav="${screen}" data-id="${esc(id)}" class="${className}">${label}</a>`;
 /** Link to a screen of another period (month); `label` is plain text. */
@@ -141,10 +139,14 @@ function noPeriod(ctx) {
 export function periods(ctx) {
     const year = ctx.periodYear,
         count = ctx.data.periods.filter((p) => p.id.startsWith(`${year}-`)).length;
-    return `${heading('Periode penilaian', 'Jadwal dan status penilaian bulanan. Periode dapat dibuka setelah seluruh staf memakai pola KPI 100%.', button('period-new', '+ Buat periode', '', 'btn btn-primary'))}${ctx.message ? note(ctx.message, 'success') : ''}<section class="card skp-table-card fx-period-list"><div class="skp-card-head"><div><h2>Daftar periode ${esc(year)}</h2><p>${count} periode · terbaru di atas</p></div>${yearStepper('fx-period-list-year', 'list', year)}</div>${table('periods', ['Periode', 'Jadwal (WIB)', 'Kesiapan pola KPI', 'Status', '<span class="sr-only">Tindakan</span>'], 'skp-periods')}</section>`;
+    return `${heading('Periode penilaian', 'Jadwal dan status penilaian bulanan. Periode dapat dibuka setelah seluruh staf memakai pola KPI 100%.', button('period-new', '+ Buat periode', '', 'btn btn-primary'))}${ctx.message ? note(ctx.message, 'success') : ''}<section class="card skp-table-card fx-period-list"><div class="skp-card-head"><div><h2>Daftar periode ${esc(year)}</h2><p>${count} periode · terbaru di atas</p></div>${yearStepper('fx-period-list-year', 'list', year)}</div>${table('periods', ['Periode', 'Jadwal (WIB)', 'Kesiapan pola / hasil', 'Status', '<span class="sr-only">Tindakan</span>'], 'skp-periods')}</section>`;
 }
 function readinessCell(p, block, reasonId) {
-    if (p.status === 'closed') return '—';
+    if (p.status === 'closed') {
+        const r = p.results || {};
+        if (!r.final && !r.unfinished) return '<div class="skp-period-readiness"><small>Belum ada penilaian.</small></div>';
+        return `<div class="skp-period-readiness">${tag(`${r.final} nilai Final`, 'success')}<small>${r.average == null ? '' : `Rata-rata ${num(r.average, 2)}`}${r.unfinished ? ` · ${r.unfinished} tidak dinilai` : ''}</small></div>`;
+    }
     if (p.businessId && !p.managed)
         return `<div class="skp-period-readiness">${tag('KPI versi lama', 'info')}<small>Konversi menjadi pola di Pola KPI</small></div>`;
     const r = p.readiness?.staff;
@@ -357,59 +359,6 @@ function filters(ctx, id) {
     );
 }
 
-/* Monitoring */
-const monitorRows = (ctx) => {
-    const f = ctx.monitor,
-        q = f.search.trim().toLowerCase();
-    return ctx.data.assessments.filter((a) => {
-        if ((f.unit && a.unitId !== f.unit) || (f.kind && a.subjectType !== f.kind) || (f.status && a.status !== f.status))
-            return false;
-        if (!q) return true;
-        const p = ctx.index.people.get(a.personId);
-        return `${p?.name} ${p?.nip}`.toLowerCase().includes(q);
-    });
-};
-export function monitor(ctx) {
-    const f = ctx.monitor;
-    const filter = filterMarkup(
-        'skp-monitor-filter',
-        `<label>Unit<select class="field" data-skp-monitor-filter="unit"><option value="">Semua unit</option>${ctx.data.units.map((u) => `<option value="${esc(u.id)}" ${u.id === f.unit ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select></label><label>Jalur penilaian<select class="field" data-skp-monitor-filter="kind"><option value="">Staf & Kepala Unit/Ruang</option>${Object.entries(ROLES).map(([k, v]) => `<option value="${k}" ${f.kind === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label><label>Status<select class="field" data-skp-monitor-filter="status"><option value="">Semua status</option>${Object.entries(STATUSES).map(([k, v]) => `<option value="${k}" ${f.status === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label>`,
-        'Filter monitoring KPI',
-    );
-    return `${heading('Monitoring KPI', 'Progres dan hasil penilaian. Super HC hanya memantau.', '')}<div data-skp-summary="monitor">${monitorSummary(ctx)}</div><section class="card skp-table-card"><div class="table-tools">${filter}<input class="field gp-search" type="search" aria-label="Cari monitoring KPI" data-skp-monitor-search placeholder="Cari nama atau NIP" value="${esc(f.search)}"></div>${table('monitor', ['Nama / jalur', 'Unit', 'Status', 'Total hasil', 'Tindakan'], 'skp-monitor')}</section>`;
-}
-const STATUS_TONES = { not_started: 'tone-neutral', draft: 'tone-neutral', submitted: 'tone-blue', returned: 'tone-amber', final: 'tone-teal' };
-function monitorSummary(ctx) {
-    const counts = new Map();
-    for (const a of monitorRows(ctx)) counts.set(a.status, (counts.get(a.status) || 0) + 1);
-    return `<div class="gp-summary skp-status-summary">${Object.entries(STATUSES)
-        .map(([id, label]) => `<div class="${STATUS_TONES[id]}"><span>${label}</span><strong>${counts.get(id) || 0}</strong></div>`)
-        .join('')}</div>`;
-}
-export function assessment(ctx, id) {
-    const a = ctx.data.assessments.find((a) => a.id === id);
-    if (!a)
-        return empty('Penilaian tidak ditemukan', 'Kembali ke Monitoring KPI.', nav(ctx, 'monitor', 'Kembali ke Monitoring', '', 'btn'));
-    const p = ctx.index.people.get(a.personId),
-        unit = ctx.index.units.get(a.unitId),
-        result = totals(a);
-    const rows = a.snapshot
-        .map((k, i) => {
-            const input = a.inputs[k.id] || {},
-                r = result.results[i];
-            const values =
-                k.method === 'formula'
-                    ? (k.variables || [])
-                          .map((v) => `${esc(v.key)} · ${esc(v.label)}: <b>${esc(v.source === 'fixed' ? v.value : (input[`variable_${v.key}`] ?? input.variables?.[v.key] ?? '—'))}</b>`)
-                          .join('<br>')
-                    : `Nilai: <b>${esc(input.value ?? '—')}</b>`;
-            const score = r.proposal === null ? num(r.score, 2) : `${num(r.score, 2)}<small>Koreksi KD · usulan KU ${num(r.proposal, 2)}</small>`;
-            return `<tr><td data-label="KPI"><strong>${i + 1}. ${esc(k.name)}</strong><small>${esc(k.method === 'formula' ? humanFormula(k) : 'Nilai manual 10–100')}</small></td><td data-label="Bobot">${percent(k.weight)}</td><td data-label="Data">${values}</td><td data-label="Hasil">${r.measurement == null ? '—' : `${num(r.measurement, 2)} ${esc(k.unit || '')}`}</td><td data-label="Nilai KPI">${score}</td><td data-label="Berbobot">${num(r.weighted, 2)}</td></tr>`;
-        })
-        .join('');
-    return `${heading(p?.name || 'Penilaian', `${monthLabel(a.periodId)} · ${unit?.name || '—'} · ${ROLES[a.subjectType]}${a.snapshot[0]?.patternName ? ` · Pola ${a.snapshot[0].patternName}` : ''}`, statusTag(a.status), 'Monitoring · Hasil penilaian')}${a.status === 'final' ? note(`Penilaian Selesai${a.completedBy ? ` oleh ${a.completedBy}${a.completedByCurrentName ? ' (nama akun saat ini; data lama tanpa snapshot)' : ''}` : ''}. Nilai dan snapshot hanya dapat dibaca.`, 'success') : note('Super HC hanya memantau. Pengisian, ACC dan finalisasi dilakukan Kepala Unit/Ruang dan Kepala Divisi.')}<section class="card skp-table-card"><div class="table-wrap"><table class="data-table gp-table skp-result-table"><thead><tr><th>KPI</th><th>Bobot</th><th>Data penilai</th><th>Hasil pengukuran</th><th>Nilai KPI</th><th>Nilai berbobot</th></tr></thead><tbody>${rows || `<tr><td colspan="6" class="empty">KPI belum ditetapkan.</td></tr>`}</tbody></table></div></section><div class="gp-assessment-total"><span>Total nilai berbobot</span><strong>${num(a.finalTotal ?? a.total ?? result.total, 2)}</strong><span>${a.finalTotal == null ? 'Hasil lengkap setelah seluruh KPI valid' : 'Hasil Selesai'}</span></div><div>${nav(ctx, 'monitor', '← Kembali ke Monitoring')}</div>`;
-}
-
 /** Visual companion of a total-weight label; 100% is the only optimum. */
 const weightMeter = (total) =>
     `<meter class="skp-weight-meter" min="0" max="100" low="99.9999" high="100" optimum="100" value="${Math.min(total, 100)}" aria-hidden="true"></meter>`;
@@ -428,10 +377,11 @@ export const TABLES = {
                 patternLabel = p.status === 'closed' ? 'Lihat pola KPI' : hasPatterns ? 'Kelola pola KPI' : hasPrevious ? 'Gunakan KPI sebelumnya' : 'Siapkan pola KPI',
                 reasonId = `skp-open-block-${p.id}`;
             const actions = rowMenu(`skp-menu-period-${p.id}`, `Tindakan ${p.name}`, [
-                menuItem('period', p.status === 'closed' ? 'Lihat detail' : 'Lihat / ubah periode', p.id),
+                menuItem('period', p.status === 'closed' ? 'Lihat detail' : 'Ubah periode', p.id),
                 menuLink(ctx.url('patterns', '', p.id), patternLabel, 'patterns', { cycle: p.id }),
                 p.status === 'planned' &&
                     menuItem('period-open', 'Buka periode', p.id, { disabled: !!block, describedBy: block ? reasonId : '' }),
+                p.status === 'planned' && !p.hasAssessments && menuItem('period-delete', 'Hapus periode', p.id),
             ]);
             return `<tr>
                 <td data-label="Periode"><strong>${esc(p.name)}</strong><small>${esc(monthLabel(p.id))}</small></td>
@@ -441,7 +391,7 @@ export const TABLES = {
                     <div><dt>ACC KD</dt><dd>${date(p.approval)}</dd></div>
                     <div><dt>Ditutup</dt><dd>${date(p.closes)}</dd></div>
                 </dl></td>
-                <td data-label="Kesiapan pola KPI">${readinessCell(p, block, reasonId)}</td>
+                <td data-label="Kesiapan pola / hasil">${readinessCell(p, block, reasonId)}</td>
                 <td data-label="Status" class="skp-period-status">${tag(PERIOD_STATUSES[p.status], p.status === 'open' ? 'success' : p.status === 'planned' ? 'info' : '')}</td>
                 <td data-label="Tindakan" class="skp-menu-cell">${actions}</td>
             </tr>`;
@@ -494,17 +444,10 @@ export const TABLES = {
             return `<tr><td data-label="Nama">${personCell(p)}</td><td data-label="Unit">${unitCell(ctx, p)}</td><td data-label="Jabatan">${esc(p.positionName)}</td><td data-label="Pola">${pattern ? nav(ctx, 'pattern', esc(pattern.name), pattern.id) : frozen ? '<span class="text-muted">Snapshot penilaian</span>' : '<span class="text-muted">—</span>'}</td><td data-label="Total bobot"><span class="num">${frozen ? '—' : percent(pattern ? pattern.total : 0)}</span>${frozen ? '' : weightMeter(pattern ? pattern.total : 0)}</td><td data-label="Status">${ok ? tag('Lengkap', 'success') : frozen ? tag('Sudah dinilai', 'success') : tag(pattern ? 'Pola belum 100%' : 'Belum ada pola', 'warning')}</td></tr>`;
         },
     },
-    monitor: {
-        empty: 'Belum ada penilaian pada filter ini.',
-        records: monitorRows,
-        row: (ctx, a) =>
-            `<tr><td data-label="Nama / jalur"><strong>${esc(ctx.index.people.get(a.personId)?.name || a.personId)}</strong><small>${a.subjectType === 'unit_head' ? 'Penilaian Kepala Unit/Ruang' : 'Penilaian Staf'}</small></td><td data-label="Unit">${esc(ctx.index.units.get(a.unitId)?.name || '—')}</td><td data-label="Status">${statusTag(a.status)}</td><td data-label="Total hasil" class="num">${num(a.finalTotal ?? a.total ?? totals(a).total, 2)}</td><td data-label="Tindakan">${nav(ctx, 'assessment', 'Lihat hasil', a.id)}</td></tr>`,
-    },
     importRows: importRowsTable,
 };
 export const SUMMARIES = {
     apply: applySummary,
     holders: holderSummary,
     matrix: matrixSummary,
-    monitor: monitorSummary,
 };

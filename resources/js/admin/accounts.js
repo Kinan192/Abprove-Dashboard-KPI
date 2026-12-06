@@ -2,6 +2,7 @@ import { $, confirm, open, toast } from '../abprove/ui';
 import { node, status, field, initials } from '../abprove/flow-dom';
 import { remoteTable } from './remote-table';
 import { ROLE_LABELS, when } from './labels';
+import { validateAccount, watchAccount, serverErrors, clearAccountErrors } from './account-rules';
 
 const ROLE_HINTS = {
     admin: 'Admin mengelola akun, membaca seluruh log dan mengirim pengingat email. Akses aktif setelah disimpan.',
@@ -21,6 +22,7 @@ export function initAccounts(config) {
     const root = $('[data-admin-accounts]');
     const { api } = config;
     const form = $('#account-form');
+    watchAccount(form);
     const resetForm = $('#password-reset-form');
     const rows = new Map();
 
@@ -115,6 +117,7 @@ export function initAccounts(config) {
     function fill(account) {
         form.reset();
         $('[data-form-error]', form).hidden = true;
+        clearAccountErrors(form);
         field(form, 'id').value = account?.id ?? '';
         field(form, 'name').value = account?.name ?? '';
         field(form, 'login_nip').value = account?.loginNip ?? '';
@@ -137,7 +140,9 @@ export function initAccounts(config) {
 
     form.addEventListener('submit', (event) => {
         event.preventDefault();
-        if (!form.reportValidity()) return;
+        $('[data-form-error]', form).hidden = true;
+        // Name, NIP and email get a message under the field; the password keeps its own checklist.
+        if (!validateAccount(form) || !form.reportValidity()) return;
         const id = field(form, 'id').value;
         const payload = {
             name: field(form, 'name').value.trim(),
@@ -148,11 +153,18 @@ export function initAccounts(config) {
         };
         if (!id) payload.password = field(form, 'password').value;
         api.perform(form, async () => {
-            await api.request(
-                id ? `/accounts/${id}` : '/accounts',
-                id ? 'PATCH' : 'POST',
-                payload,
-            );
+            try {
+                await api.request(
+                    id ? `/accounts/${id}` : '/accounts',
+                    id ? 'PATCH' : 'POST',
+                    payload,
+                );
+            } catch (e) {
+                // Field errors from the server (e.g. NIP or email already used) go under their fields too.
+                if (serverErrors(form, e.details?.errors))
+                    throw new Error('Periksa kembali isian yang ditandai merah.');
+                throw e;
+            }
             form.closest('dialog').close();
             toast(id ? 'Akun diperbarui.' : 'Akun dibuat.');
             await table.reload();

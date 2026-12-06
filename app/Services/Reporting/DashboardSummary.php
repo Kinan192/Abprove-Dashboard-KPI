@@ -4,6 +4,7 @@ namespace App\Services\Reporting;
 
 use App\Queries\ScopedRecords;
 use App\Services\Assessment\DeadlineExtensionService;
+use App\Services\Assessment\DeadlinePolicy;
 use App\Services\Audit\ActorSnapshot;
 use App\Services\IdentityAccess\AccessContext;
 use Carbon\CarbonImmutable;
@@ -46,7 +47,7 @@ class DashboardSummary
         $average = $this->scoped($ctx)->where('cycle_id', $cycle->id)->where('status', 'final')->avg('total_score_raw');
         $summary = [
             'month' => substr($cycle->assessment_month, 0, 7),
-            'cycle' => $this->cycle($cycle),
+            'cycle' => $this->cycle($ctx, $cycle),
             'metrics' => $counts + [
                 'average' => $this->decimal($average),
                 'completion' => $counts['total'] ? round($counts['final'] * 100 / $counts['total'], 1) : null,
@@ -114,15 +115,42 @@ class DashboardSummary
         return ['total' => array_sum($counts)] + $counts;
     }
 
-    private function cycle(object $cycle): array
+    /**
+     * Schedule of the month with approved deadline extensions applied for the caller: Kepala Unit sees its unit's
+     * dates, Kepala Divisi its division's (latest unit), Super HC the latest date of any area. `base` keeps the
+     * period's own date, `extended` marks a later effective date and `partial` that it holds for some areas only.
+     */
+    private function cycle(AccessContext $ctx, object $cycle): array
     {
-        $at = fn (string $value) => CarbonImmutable::parse($value, 'UTC')->toIso8601ZuluString();
+        $policy = app(DeadlinePolicy::class);
+        $utc = fn ($value) => $value instanceof \DateTimeInterface ? CarbonImmutable::instance($value)->utc() : CarbonImmutable::parse($value, 'UTC');
+        // Effective dates per unit in the caller's scope (Kepala Unit: its own unit only).
+        $units = $ctx->role === 'kepala_unit'
+            ? collect([(object) ['id' => $ctx->unitId, 'division_id' => $ctx->divisionId]])
+            : DB::table('units')->where('is_active', true)->when($ctx->role === 'kepala_divisi', fn ($q) => $q->where('division_id', $ctx->divisionId))->get(['id', 'division_id']);
+        $submissions = $units->map(fn ($u) => $utc($policy->submission($cycle, (int) $u->id)));
+        $approvals = $units->map(fn ($u) => $utc($policy->approval($cycle, (int) $u->division_id, (int) $u->id)));
+        if ($ctx->role === 'kepala_divisi') {
+            $approvals->push($utc($policy->approval($cycle, (int) $ctx->divisionId)));
+        }
+        $last = $policy->lastExtension($cycle->id);
+        $step = function (string $key, string $label, $base, ?Collection $areas = null, $extra = null) use ($utc) {
+            $base = $utc($base);
+            $dates = collect($areas ?? [])->push($base)->when($extra, fn ($c) => $c->push($utc($extra)));
+            $effective = $dates->sortDesc()->first();
+            $extended = $effective->greaterThan($base);
+
+            return ['key' => $key, 'label' => $label, 'at' => $effective->toIso8601ZuluString(), 'base' => $base->toIso8601ZuluString(), 'extended' => $extended,
+                // Some areas of the scope keep an earlier date: the later one holds only where it was granted.
+                'partial' => $extended && $areas !== null && $areas->contains(fn ($date) => $date->lessThan($effective))];
+        };
 
         return ['id' => $cycle->id, 'month' => substr($cycle->assessment_month, 0, 7), 'status' => $cycle->status, 'schedule' => [
-            ['key' => 'opens', 'label' => 'Mulai pengisian', 'at' => $at($cycle->opens_at)],
-            ['key' => 'submission', 'label' => 'Batas pengajuan Kepala Unit/Ruang', 'at' => $at($cycle->submission_due_at)],
-            ['key' => 'approval', 'label' => 'Batas persetujuan & nilai Kepala Unit/Ruang', 'at' => $at($cycle->approval_due_at)],
-            ['key' => 'closes', 'label' => 'Penutupan periode', 'at' => $at($cycle->closes_at)],
+            $step('opens', 'Mulai pengisian', $cycle->opens_at),
+            $step('submission', 'Batas pengajuan Kepala Unit/Ruang', $cycle->submission_due_at, $submissions),
+            $step('approval', 'Batas persetujuan & nilai Kepala Unit/Ruang', $cycle->approval_due_at, $approvals),
+            // The period cannot close before the last approved extension.
+            $step('closes', 'Penutupan periode', $cycle->closes_at, null, $last),
         ]];
     }
 

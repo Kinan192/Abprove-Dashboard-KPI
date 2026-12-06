@@ -1021,21 +1021,32 @@ function agenda(state) {
             node('span', `${dateTime(next.at)} WIB`, 'dashboard-deadline-time'),
             when,
         );
-    } else
+    } else if (closed) {
+        // A closed period: its outcome, not an empty "no deadline" message.
+        const m = d.metrics,
+            closes = cycle.schedule.find((step) => step.key === 'closes'),
+            unrated = Math.max(0, m.total - m.final),
+            report = node('a', 'Lihat laporan lengkap', 'link text-sm font-semibold');
+        report.href = ROLES[c.role].report(state.link);
         host.append(
-            node(
-                'strong',
-                closed
-                    ? 'Periode sudah ditutup'
-                    : 'Seluruh jadwal periode ini telah lewat',
-            ),
+            node('span', closes ? `Ditutup ${dateTime(closes.at)} WIB` : 'Periode ditutup', 'dashboard-deadline-kicker'),
+            node('strong', `${fmt(m.final)} dari ${fmt(m.total)} penilaian Final`),
             node(
                 'span',
-                closed
-                    ? 'Tidak ada tenggat aktif. Data periode ini tetap dapat dibaca.'
-                    : 'Periode menunggu ditutup oleh Super HC.',
+                [
+                    m.average != null && `Rata-rata ${fmt(m.average)}/100`,
+                    unrated && `${fmt(unrated)} tidak dinilai (tidak masuk rata-rata)`,
+                ]
+                    .filter(Boolean)
+                    .join(' · ') || 'Belum ada penilaian Final.',
                 'dashboard-deadline-time',
             ),
+            report,
+        );
+    } else
+        host.append(
+            node('strong', 'Seluruh jadwal periode ini telah lewat'),
+            node('span', 'Periode menunggu ditutup oleh Super HC.', 'dashboard-deadline-time'),
         );
     list.replaceChildren(
         ...cycle.schedule.map((step) => {
@@ -1050,9 +1061,19 @@ function agenda(state) {
                       : closed
                         ? 'closed'
                         : 'upcoming';
-            if (step.key === ROLES[c.role].deadline) li.dataset.relevant = 'true';
+            // "Batas Anda" only while the deadline can still be acted on.
+            if (!closed && step.key === ROLES[c.role].deadline) li.dataset.relevant = 'true';
             time.dateTime = step.at;
             li.append(node('span', step.label), time);
+            // Approved deadline extension: the effective date is shown, with the period's own date for reference.
+            if (step.extended)
+                li.append(
+                    node(
+                        'small',
+                        `Diperpanjang${step.partial ? ' untuk sebagian area' : ''} · semula ${dateTime(step.base)} WIB`,
+                        'text-xs font-normal text-warning',
+                    ),
+                );
             return li;
         }),
     );

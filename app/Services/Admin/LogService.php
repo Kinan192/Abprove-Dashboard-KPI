@@ -3,6 +3,7 @@
 namespace App\Services\Admin;
 
 use App\Services\Audit\ActorSnapshot;
+use App\Services\Audit\AuditPresenter;
 use App\Support\Like;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Query\Builder;
@@ -14,12 +15,19 @@ class LogService
 {
     public const TYPES = ['audit', 'login', 'email'];
 
+    public function __construct(private AuditPresenter $presenter) {}
+
     /** First readable name in the audit snapshot, so list rows stay informative without loading before/after JSON. */
     private const SUMMARY = 'COALESCE('.
         "NULLIF(JSON_UNQUOTE(JSON_EXTRACT(COALESCE(a.after_data, a.before_data), '$.full_name')), 'null'), ".
         "NULLIF(JSON_UNQUOTE(JSON_EXTRACT(COALESCE(a.after_data, a.before_data), '$.employee_name_snapshot')), 'null'), ".
         "NULLIF(JSON_UNQUOTE(JSON_EXTRACT(COALESCE(a.after_data, a.before_data), '$.name')), 'null'), ".
         "NULLIF(JSON_UNQUOTE(JSON_EXTRACT(COALESCE(a.after_data, a.before_data), '$.assessment_month')), 'null')) as summary";
+
+    /** Object column of the audit list (same fields as SUMMARY), searchable. */
+    private const OBJECT = "CONCAT_WS(' ', JSON_UNQUOTE(JSON_EXTRACT(COALESCE(a.after_data, a.before_data), '$.full_name')), ".
+        "JSON_UNQUOTE(JSON_EXTRACT(COALESCE(a.after_data, a.before_data), '$.employee_name_snapshot')), ".
+        "JSON_UNQUOTE(JSON_EXTRACT(COALESCE(a.after_data, a.before_data), '$.name')))";
 
     public function paginate(string $type, array $filters): LengthAwarePaginator
     {
@@ -37,6 +45,9 @@ class LogService
         $event = DB::table('audit_events as a')->leftJoin('users as u', 'u.id', '=', 'a.actor_user_id')
             ->where('a.id', $id)->firstOrFail(['a.*', DB::raw(ActorSnapshot::AUDIT_NAME_SQL.' as actor_name')]);
 
+        $before = $event->before_data ? json_decode($event->before_data, true) : null;
+        $after = $event->after_data ? json_decode($event->after_data, true) : null;
+
         return [
             'id' => $event->id, 'action' => $event->action, 'actor_name' => $event->actor_name, 'actor_role' => $event->actor_role_key,
             // Identity frozen at action time; null on events recorded before snapshots existed.
@@ -45,16 +56,21 @@ class LogService
             ],
             'subject_type' => $event->subject_type, 'subject_id' => $event->subject_id, 'reason' => $event->reason,
             'recorded_at' => $event->recorded_at,
-            'before' => $event->before_data ? json_decode($event->before_data, true) : null,
-            'after' => $event->after_data ? json_decode($event->after_data, true) : null,
+            'before' => $before,
+            'after' => $after,
+            // Readable rows for the detail dialogs (labels, names instead of IDs, WIB dates, no technical columns).
+            'fields' => $this->presenter->rows(is_array($before) ? $before : null, is_array($after) ? $after : null),
         ];
     }
 
     private function audit(array $f): Builder
     {
         return DB::table('audit_events as a')->leftJoin('users as u', 'u.id', '=', 'a.actor_user_id')
+            // Search: actor, action (code or shown label via search_actions), reason and the object column.
             ->when($f['search'] ?? null, fn ($q, $s) => $q->where(fn ($q) => $q->where('a.actor_name_snapshot', 'like', Like::contains($s))->orWhere('u.name', 'like', Like::contains($s))
-                ->orWhere('a.action', 'like', Like::contains($s))->orWhere('a.reason', 'like', Like::contains($s))))
+                ->orWhere('a.action', 'like', Like::contains($s))->orWhere('a.reason', 'like', Like::contains($s))
+                ->when(array_filter(explode(',', (string) ($f['search_actions'] ?? ''))), fn ($q, $codes) => $q->orWhereIn('a.action', $codes))
+                ->orWhereRaw(self::OBJECT.' LIKE ?', [Like::contains($s)])))
             ->when($f['role'] ?? null, fn ($q, $role) => $q->where('a.actor_role_key', $role))
             ->when($f['action'] ?? null, fn ($q, $action) => $q->where('a.action', 'like', Like::startsWith($action)))
             ->tap(fn ($q) => $this->period($q, 'a.recorded_at', $f))

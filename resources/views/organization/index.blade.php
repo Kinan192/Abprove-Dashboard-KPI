@@ -36,7 +36,7 @@
 
 <x-abprove.dialog id="head-dialog" title="Ubah kepala area">
 <form id="head-change-form" class="org-wizard" data-org-wizard="head" novalidate>
-<ol class="org-steps" aria-label="Tahapan"><li data-wizard-step="1">Pilih</li><li data-wizard-step="2">Tujuan</li><li data-wizard-step="3">Dampak</li><li data-wizard-step="4">Konfirmasi</li></ol>
+<ol class="org-steps" aria-label="Tahapan"><li data-wizard-step="1">Pilih</li><li data-wizard-step="2">Tujuan</li><li data-wizard-step="3">Dampak &amp; simpan</li></ol>
 <section data-wizard-panel="1" class="space-y-4">
 <p class="notice" data-head-source></p>
 <fieldset class="org-choices"><legend class="label">Jenis perubahan</legend>
@@ -49,13 +49,9 @@
 <section data-wizard-panel="2" class="space-y-4" hidden>
 <div data-head-for="move,swap"><x-abprove.flow-input name="targetAreaId" label="Area tujuan" type="select" data-searchable/></div>
 <div data-head-for="replace,move,release" class="space-y-2"><x-abprove.flow-input name="userId" label="Akun pengganti untuk area asal" type="select" data-searchable/><p class="text-xs text-muted" data-head-eligible-help></p></div>
-</section>
-<section data-wizard-panel="3" class="space-y-4" hidden><div data-head-preview class="org-impact" aria-live="polite"></div></section>
-<section data-wizard-panel="4" class="space-y-4" hidden>
-<div class="notice" data-head-summary></div>
 <x-abprove.flow-input name="reason" label="Alasan perubahan" type="textarea" :required="true" maxlength="2000"/>
-<label class="flex items-center gap-3 text-sm"><input type="checkbox" name="confirmed" class="size-4 accent-primary">Saya sudah meninjau dampak dan menyetujui perubahan ini.</label>
 </section>
+<section data-wizard-panel="3" class="space-y-4" hidden><div data-head-preview class="org-impact" aria-live="polite"></div><div class="notice" data-head-summary hidden></div></section>
 <p data-form-error hidden class="notice notice-error" role="alert"></p>
 </form>
 <x-slot:footer><button class="btn" type="button" data-dialog-close>Batal</button><button class="btn" type="button" data-wizard-back>Kembali</button><button class="btn btn-primary" type="button" data-wizard-next>Lanjut</button><button class="btn btn-primary" type="submit" form="head-change-form" data-wizard-submit hidden>Simpan perubahan</button></x-slot:footer>
@@ -63,7 +59,7 @@
 
 <x-abprove.dialog id="staff-transfer-dialog" title="Mutasi staf">
 <form id="staff-transfer-form" class="org-wizard" data-org-wizard="staff" novalidate>
-<ol class="org-steps" aria-label="Tahapan"><li data-wizard-step="1">Pilih</li><li data-wizard-step="2">Tujuan</li><li data-wizard-step="3">Dampak</li><li data-wizard-step="4">Konfirmasi</li></ol>
+<ol class="org-steps" aria-label="Tahapan"><li data-wizard-step="1">Pilih</li><li data-wizard-step="2">Tujuan</li><li data-wizard-step="3">Dampak &amp; simpan</li></ol>
 <section data-wizard-panel="1" class="space-y-3">
 <div class="org-picker-filters">
 <x-abprove.flow-input name="pickDivision" label="Divisi" type="select" data-searchable/>
@@ -81,11 +77,7 @@
 <p class="text-xs text-muted" data-transfer-month-help></p>
 <x-abprove.flow-input name="reason" label="Alasan mutasi" type="textarea" :required="true" maxlength="2000"/>
 </section>
-<section data-wizard-panel="3" class="space-y-4" hidden><div data-transfer-preview class="org-impact" aria-live="polite"></div></section>
-<section data-wizard-panel="4" class="space-y-4" hidden>
-<div class="notice" data-transfer-summary></div>
-<label class="flex items-center gap-3 text-sm"><input type="checkbox" name="confirmed" class="size-4 accent-primary">Saya sudah meninjau dampak dan menyetujui mutasi ini.</label>
-</section>
+<section data-wizard-panel="3" class="space-y-4" hidden><div data-transfer-preview class="org-impact" aria-live="polite"></div><div class="notice" data-transfer-summary hidden></div></section>
 <p data-form-error hidden class="notice notice-error" role="alert"></p>
 </form>
 <x-slot:footer><button class="btn" type="button" data-dialog-close>Batal</button><button class="btn" type="button" data-wizard-back>Kembali</button><button class="btn btn-primary" type="button" data-wizard-next>Lanjut</button><button class="btn btn-primary" type="submit" form="staff-transfer-form" data-wizard-submit hidden>Pindahkan staf</button></x-slot:footer>

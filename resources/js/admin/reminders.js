@@ -1,6 +1,7 @@
 import { $, $$, confirm, toast } from '../abprove/ui';
 import { node, field } from '../abprove/flow-dom';
 import { ROLE_LABELS, monthLabel } from './labels';
+import { initEmailHistory } from './email-history';
 
 const STATUS_LABELS = { planned: 'direncanakan', open: 'dibuka', closed: 'ditutup' };
 
@@ -21,10 +22,32 @@ const wib = (value) =>
         timeZone: 'Asia/Jakarta',
     });
 
+/** "2026-01-05 17:00" (WIB) → "Sen, 5 Jan". */
+const shortDay = (value) =>
+    new Date(`${value.slice(0, 10)}T12:00:00+07:00`).toLocaleDateString('id-ID', {
+        weekday: 'short',
+        day: 'numeric',
+        month: 'short',
+        timeZone: 'Asia/Jakarta',
+    });
+
+/** One planned send: when, to whom, which deadline it reminds of, and why it moved (day off) or differs (extension). */
+function scheduleLabel(row) {
+    const deadline = row.role === 'kepala_unit' ? 'batas pengajuan' : 'batas persetujuan';
+    const parts = [
+        `${wib(row.sendAt)} · ${ROLE_LABELS[row.role]}`,
+        `H-${row.offset} sebelum ${deadline} ${shortDay(row.due)} (${monthLabel(row.month)})`,
+    ];
+    if (row.extendedAreas) parts.push(`${row.extendedAreas} ${row.role === 'kepala_unit' ? 'unit' : 'divisi'} diperpanjang`);
+    if (row.movedFrom) parts.push(`dimajukan dari ${shortDay(row.movedFrom)}`);
+    return parts.join(' · ');
+}
+
 /** Automatic reminder settings: persisted server-side, audited, run by `php artisan kpi:auto-reminders`. */
 async function initAutoReminders(api) {
     const form = $('#auto-reminder-form');
     const targets = $$('input[name="targets"]', form);
+    const skipDays = $$('input[name="skip_weekdays"]', form);
     const errorBox = $('[data-form-error]', form);
 
     function fill(settings) {
@@ -32,6 +55,7 @@ async function initAutoReminders(api) {
         field(form, 'offsets').value = settings.offsets.join(', ');
         field(form, 'send_time').value = settings.sendTime;
         targets.forEach((box) => (box.checked = settings.targets.includes(box.value)));
+        skipDays.forEach((box) => (box.checked = (settings.skipWeekdays || []).includes(Number(box.value))));
         const meta = [settings.enabled ? 'Aktif' : 'Nonaktif'];
         if (settings.lastSentAt) meta.push(`terakhir kirim ${wib(settings.lastSentAt)}`);
         if (settings.updatedBy) meta.push(`diubah ${settings.updatedBy}, ${wib(settings.updatedAt)}`);
@@ -39,9 +63,7 @@ async function initAutoReminders(api) {
         $('[data-auto-upcoming]', form).hidden = !settings.enabled;
         $('[data-auto-list]', form).replaceChildren(
             ...(settings.upcoming.length
-                ? settings.upcoming.map((row) =>
-                      node('li', `${wib(row.sendAt)} · ${ROLE_LABELS[row.role]} · H-${row.offset} · ${monthLabel(row.month)}`),
-                  )
+                ? settings.upcoming.map((row) => node('li', scheduleLabel(row)))
                 : [node('li', 'Belum ada jadwal pada periode dibuka.')]),
         );
     }
@@ -61,6 +83,7 @@ async function initAutoReminders(api) {
                 offsets,
                 send_time: field(form, 'send_time').value,
                 targets: targets.filter((box) => box.checked).map((box) => box.value),
+                skip_weekdays: skipDays.filter((box) => box.checked).map((box) => Number(box.value)),
             });
             fill(result.data);
             toast('Pengingat otomatis disimpan.');
@@ -76,6 +99,7 @@ async function initAutoReminders(api) {
 export async function initReminders(config) {
     const { api } = config;
     initAutoReminders(api);
+    const history = initEmailHistory(config);
     const form = $('#reminder-form');
     const tbody = $('[data-recipient-rows]');
     const sendButton = $('[data-reminder-send]');
@@ -196,7 +220,8 @@ export async function initReminders(config) {
                 subject: field(form, 'subject').value.trim(),
                 message: field(form, 'message').value.trim(),
             });
-            toast(`${result.data.queued} email pengingat diproses. Lihat status di Log sistem → Email pengingat.`);
+            toast(`${result.data.queued} email pengingat diproses. Statusnya tampil di Riwayat pengiriman di bawah.`);
+            history?.reload();
         });
     });
     defaults();

@@ -1,8 +1,8 @@
 import { $, $$, error } from '../flow-dom';
 
 /**
- * Four-step dialog (Pilih → Tujuan → Dampak → Konfirmasi) around a form with [data-wizard-panel]
- * sections and footer buttons. `steps[n].enter()` runs when step n is shown; `steps[n].leave()`
+ * Step dialog (Pilih → Tujuan → Dampak & simpan) around a form with [data-wizard-panel] sections and
+ * footer buttons; the last step shows the impact and saves. `steps[n].enter()` runs when step n is shown; `steps[n].leave()`
  * may be async and throws to stay on the step with its message. Enter in a field moves forward
  * instead of submitting early.
  */
@@ -17,6 +17,7 @@ export function createWizard(dialog, form, steps) {
         step = n;
         blocked = false;
         next.disabled = false;
+        submit.disabled = false;
         $$('[data-wizard-panel]', form).forEach(
             (panel) => (panel.hidden = +panel.dataset.wizardPanel !== n),
         );
@@ -68,10 +69,11 @@ export function createWizard(dialog, form, steps) {
         get step() {
             return step;
         },
-        /** Disables "Lanjut" on the current step until it is shown again. */
+        /** Disables "Lanjut" (or the save button on the last step) until the step is shown again. */
         block(value = true) {
             blocked = value;
             next.disabled = value;
+            submit.disabled = value;
         },
     };
 }

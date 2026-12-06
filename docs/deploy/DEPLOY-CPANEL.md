@@ -153,3 +153,24 @@ cd abprove && php artisan migrate --force && php artisan optimize && chmod -R 77
 5. Setelah situs dicek berjalan, hapus `~/abprove_lama`.
 
 Tautan `public_html` tetap mengarah ke `~/abprove/public`, jadi tidak perlu dibuat ulang.
+
+## Data demo (sementara)
+
+Untuk demo ke pengguna dan uji performa, satu tahun kalender 2026: 4 divisi, 15 unit, 122 staf beserta Kepala Unit/Ruang
+dan Kepala Divisi, pola KPI tiap bulan, penilaian Januari – Oktober 2026 (ditutup, lengkap dengan pengembalian, koreksi KD,
+perpanjangan, mutasi dan staf keluar), pola KPI November 2026 (periode berjalan) dan periode Desember 2026 yang dibuat dan
+dibuka oleh demo (staf asli mendapat salinan pola November-nya). Laporan tahunan menghitung Januari–Desember. Nama terlihat seperti data asli; email akun demo
+memakai domain `.test` dan email pengingatnya mati, dan tidak ada email yang terkirim saat data dibuat.
+
+1. Ekspor cadangan database di phpMyAdmin.
+2. Terminal: `cd ~/abprove && php artisan migrate --force && php artisan kpi:demo-seed`
+   Perintah meminta kata sandi untuk semua akun demo (tidak ditampilkan). Lama proses sekitar 1–5 menit.
+3. Akun demo masuk dengan NIP `AB26900` (Super HC demo) dan `AB26901` dst. (Kepala Divisi/Unit), lihat menu Akun Pengguna Admin.
+4. Opsional, setelah periode November 2026 dibuka: `php artisan kpi:demo-seed --current` mengisi penilaian November
+   staf demo dengan status campuran (diajukan, dikembalikan, final, belum diisi) agar antrean persetujuan terlihat.
+5. Selesai demo: `php artisan kpi:demo-clear` menghapus seluruh data demo (akun, divisi, unit, staf, periode demo, pola,
+   penilaian, riwayat dan log aktivitas akun demo). Data asli tidak disentuh.
+
+Selama data demo ada, staf demo ikut dihitung di periode berjalan (KPI & Periode, kesiapan buka periode, rekap).
+Hapus data demo sebelum penilaian sungguhan dimulai bila tidak ingin bercampur. Periode Desember 2026 milik demo ikut
+terhapus; bila sudah ada penilaian staf asli di periode demo, `kpi:demo-clear` menolak berjalan agar penilaian itu tidak hilang.

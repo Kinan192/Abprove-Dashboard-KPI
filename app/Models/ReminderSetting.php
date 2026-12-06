@@ -11,11 +11,11 @@ class ReminderSetting extends DomainModel
 
     public $incrementing = false;
 
-    protected $fillable = ['enabled', 'offsets', 'send_time', 'targets', 'updated_by'];
+    protected $fillable = ['enabled', 'offsets', 'send_time', 'targets', 'skip_weekdays', 'updated_by'];
 
     protected function casts(): array
     {
-        return ['enabled' => 'boolean', 'offsets' => 'array', 'targets' => 'array', 'updated_at' => 'datetime'];
+        return ['enabled' => 'boolean', 'offsets' => 'array', 'targets' => 'array', 'skip_weekdays' => 'array', 'updated_at' => 'datetime'];
     }
 
     public static function current(): self
@@ -33,6 +33,8 @@ class ReminderSetting extends DomainModel
     {
         return [
             'enabled' => $this->enabled, 'offsets' => $this->offsets, 'send_time' => $this->send_time, 'targets' => $this->targets,
+            // Weekdays without automatic emails (0 = Sunday … 6 = Saturday).
+            'skip_weekdays' => $this->skip_weekdays ?? [],
         ];
     }
 }

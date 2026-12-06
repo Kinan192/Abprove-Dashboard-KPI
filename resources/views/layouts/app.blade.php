@@ -33,7 +33,7 @@
     <button class="icon-button top-burger" type="button" data-action="sidebar-toggle" aria-label="Buka atau ringkas navigasi" aria-controls="sidebar"><x-abprove.icon name="menu"/></button>
     <div class="top-heading"><h1 class="top-title">{{ $vm->title() }}</h1><p class="top-scope">{{ $vm->scope() }}</p></div>
     @unless($vm->isAdmin())
-    <button class="quick-search" type="button" data-dialog-open="search-dialog"><x-abprove.icon name="search"/><span class="truncate">Cari halaman, nama, atau NIP</span><kbd>Ctrl K</kbd></button>
+    <button class="quick-search" type="button" data-dialog-open="search-dialog" aria-label="Cari fitur, staf, unit atau NIP" title="Cari (Ctrl K)"><x-abprove.icon name="search"/><span class="truncate">Cari fitur, staf, unit atau NIP</span><kbd>Ctrl K</kbd></button>
     <button class="btn period-button" type="button" data-dialog-open="period-dialog" aria-label="Pilih periode"><x-abprove.icon name="calendar"/><span class="period-long" data-month-label>{{ $vm->monthLabel() }}</span><span class="period-short" data-month-short>{{ $vm->data['shortMonths'][$vm->month] }}</span><x-abprove.icon name="chevron"/></button>
     @endunless
     <a href="{{ $vm->link('panduan') }}" class="icon-button topbar-icon top-help" aria-label="Buka panduan"><x-abprove.icon name="help"/></a>

@@ -98,10 +98,21 @@ export function initUI() {
         }
         const theme = event.target.closest('[data-theme-choice]');
         if (theme) {
+            let choice = theme.dataset.themeChoice;
+            // The collapsed desktop rail shows only the current theme: clicking it moves to the next one.
+            const cycle =
+                document.body.classList.contains('nav-collapsed') &&
+                !matchMedia(MOBILE_NAV).matches &&
+                theme.classList.contains('active');
+            if (cycle) {
+                const choices = $$('[data-theme-choice]', theme.parentElement).map((b) => b.dataset.themeChoice);
+                choice = choices[(choices.indexOf(choice) + 1) % choices.length];
+            }
             try {
-                localStorage.setItem(THEME_KEY, theme.dataset.themeChoice);
+                localStorage.setItem(THEME_KEY, choice);
             } catch {}
-            applyTheme(theme.dataset.themeChoice);
+            applyTheme(choice);
+            if (cycle) $(`[data-theme-choice="${choice}"]`, theme.parentElement)?.focus();
         }
         const action = event.target.closest('[data-action]')?.dataset.action;
         if (['sidebar-toggle', 'sidebar-close'].includes(action)) {
@@ -111,6 +122,16 @@ export function initUI() {
             if (action === 'sidebar-close')
                 document.body.classList.remove(className);
             else document.body.classList.toggle(className);
+            // The desktop rail choice survives page loads (applied before first paint in layouts/base).
+            if (className === 'nav-collapsed')
+                try {
+                    localStorage.setItem(
+                        SIDEBAR_KEY,
+                        document.body.classList.contains('nav-collapsed')
+                            ? 'collapsed'
+                            : 'expanded',
+                    );
+                } catch {}
             syncSidebar();
             if (document.body.classList.contains('nav-open'))
                 $('#sidebar a').focus();
@@ -216,6 +237,7 @@ export function initUI() {
 }
 const MOBILE_NAV = '(max-width:900px)';
 const THEME_KEY = 'abprove-theme';
+const SIDEBAR_KEY = 'abprove-sidebar';
 const THEME_MODES = ['system', 'light', 'dark'];
 const DARK_SCHEME = '(prefers-color-scheme: dark)';
 /** Mirrors the drawer (mobile) or rail (desktop) state onto every toggle. */

@@ -79,7 +79,7 @@ class KpiPatternImport
             }
             [$item, $errors, $cells, $edited] = $this->resolve($cells, null, [], $edit);
             $prepared[] = ['sheet' => null, 'line' => $line, 'group' => mb_strtolower($pattern), 'pattern' => $pattern, 'clash' => false, 'item' => $item, 'errors' => $errors, 'cells' => $cells,
-                'edited' => $edited, 'ruleUnsupported' => false, 'source' => $source, 'warnings' => []];
+                'edited' => $edited, 'ruleUnsupported' => false, 'source' => $source, 'warnings' => [], 'skipped' => (bool) ($edit['skip'] ?? false)];
         }
         $this->unused($edits);
 
@@ -132,7 +132,8 @@ class KpiPatternImport
                 $warnings = $source['assumedDirection'] && ! isset($edit['fields']['direction'])
                     ? [['column' => 'Arah', 'message' => 'Sumber tidak menetapkan arah; Naik digunakan. Tinjau sebelum impor.']] : [];
                 $prepared[] = ['sheet' => $sheet['name'], 'line' => $row['line'], 'group' => $sheet['name'], 'pattern' => $sheet['label'], 'clash' => $labels[mb_strtolower($sheet['label'])] > 1,
-                    'item' => $item, 'errors' => $errors, 'cells' => $cells, 'edited' => $edited, 'ruleUnsupported' => $source['ruleUnsupported'], 'source' => $source['source'], 'warnings' => $warnings];
+                    'item' => $item, 'errors' => $errors, 'cells' => $cells, 'edited' => $edited, 'ruleUnsupported' => $source['ruleUnsupported'], 'source' => $source['source'], 'warnings' => $warnings,
+                    'skipped' => (bool) ($edit['skip'] ?? false)];
             }
         }
         $this->unused($edits);
@@ -144,7 +145,7 @@ class KpiPatternImport
     /**
      * Groups prepared rows into new patterns and builds the preview rows.
      *
-     * @return array{rows: list<array>, patterns: list<array>, valid: bool, errorCount: int, warningCount: int}
+     * @return array{rows: list<array>, patterns: list<array>, valid: bool, errorCount: int, warningCount: int, skippedCount: int}
      */
     private function assemble(array $prepared, string $month, array $taken, array $labels): array
     {
@@ -155,7 +156,11 @@ class KpiPatternImport
             $errors = $row['errors'];
             $item = $row['item'];
             $name = $row['pattern'];
-            if ($name === '' || mb_strlen($name) > 120) {
+            if ($row['skipped']) {
+                // Left out by HC: shown for reference (and to restore it), never validated or imported.
+                $errors = [];
+                $row['warnings'] = [];
+            } elseif ($name === '' || mb_strlen($name) > 120) {
                 $errors['pattern'] = 'nama pola wajib diisi, maksimal 120 karakter.';
             } elseif (isset($taken[mb_strtolower($name)])) {
                 $errors['pattern'] = 'pola dengan nama ini sudah ada di periode ini. Ganti nama di file.';
@@ -173,7 +178,7 @@ class KpiPatternImport
             $rows[] = [
                 'line' => $row['line'], 'sheet' => $row['sheet'], 'pattern' => $name, 'name' => $item['name'], 'pillar' => $item['pillar'], 'unit' => $item['unit'], 'direction' => $item['direction'],
                 'target' => $item['target'], 'weight' => $item['weight'], 'formula' => $item['formula'], 'variables' => $item['variables'], 'policy' => $item['policy'],
-                'source' => $row['source'], 'cells' => $row['cells'], 'edited' => $row['edited'], 'ruleUnsupported' => $row['ruleUnsupported'], 'warnings' => $row['warnings'],
+                'source' => $row['source'], 'cells' => $row['cells'], 'edited' => $row['edited'], 'ruleUnsupported' => $row['ruleUnsupported'], 'warnings' => $row['warnings'], 'skipped' => $row['skipped'],
                 'errors' => array_values(array_map(fn ($field, $message) => ['column' => $labels[$field] ?? $field, 'message' => $this->sentence($message)], array_keys($errors), $errors)),
             ];
         }
@@ -188,7 +193,8 @@ class KpiPatternImport
         }
         $errorCount = array_sum(array_map(fn ($r) => count($r['errors']), $rows));
 
-        return ['rows' => $rows, 'patterns' => $patterns, 'valid' => $errorCount === 0 && $patterns, 'errorCount' => $errorCount, 'warningCount' => array_sum(array_map(fn ($r) => count($r['warnings']), $rows))];
+        return ['rows' => $rows, 'patterns' => $patterns, 'valid' => $errorCount === 0 && $patterns, 'errorCount' => $errorCount, 'warningCount' => array_sum(array_map(fn ($r) => count($r['warnings']), $rows)),
+            'skippedCount' => count(array_filter($rows, fn ($r) => $r['skipped']))];
     }
 
     /**
@@ -233,7 +239,7 @@ class KpiPatternImport
             $line = $edit['line'] ?? null;
             $sheet = $edit['sheet'] ?? null;
             $fields = $edit['fields'] ?? [];
-            if (! is_array($edit) || array_diff(array_keys($edit), ['sheet', 'line', 'fields', 'replace_rule']) || ($sheet !== null && ! is_string($sheet))
+            if (! is_array($edit) || array_diff(array_keys($edit), ['sheet', 'line', 'fields', 'replace_rule', 'skip']) || ($sheet !== null && ! is_string($sheet))
                 || ! (is_int($line) || (is_string($line) && ctype_digit($line))) || (int) $line < 1 || ! is_array($fields) || array_diff(array_keys($fields), self::FIELDS)) {
                 throw new BusinessRule('IMPORT_EDITS', 'Perbaikan baris tidak valid. Muat ulang pratinjau.', 422);
             }
@@ -268,7 +274,8 @@ class KpiPatternImport
             if (isset($index[$key])) {
                 throw new BusinessRule('IMPORT_EDITS', ucfirst($this->where($sheet, (int) $line)).' diperbaiki lebih dari sekali.', 422);
             }
-            $index[$key] = ['sheet' => $sheet, 'line' => (int) $line, 'fields' => $clean, 'replace' => filter_var($edit['replace_rule'] ?? false, FILTER_VALIDATE_BOOL)];
+            $index[$key] = ['sheet' => $sheet, 'line' => (int) $line, 'fields' => $clean, 'replace' => filter_var($edit['replace_rule'] ?? false, FILTER_VALIDATE_BOOL),
+                'skip' => filter_var($edit['skip'] ?? false, FILTER_VALIDATE_BOOL)];
         }
 
         return $index;

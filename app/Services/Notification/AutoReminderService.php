@@ -9,10 +9,12 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 
 /**
- * Scheduled KPI reminders. On a WIB calendar day that is exactly H-n before a role's deadline (n in the Admin
- * offsets) and at/after the configured WIB send time, every pending, deliverable head of an open period gets one
- * email through the logged ReminderEmail + SendReminderEmail pipeline. Unit heads follow the submission deadline,
- * division heads the approval deadline. Missed days are not caught up; later runs on the same day are.
+ * Scheduled KPI reminders. On a WIB calendar day that is H-n before a head's deadline (n in the Admin offsets) and
+ * at/after the configured WIB send time, every pending, deliverable head of an open period gets one email through the
+ * logged ReminderEmail + SendReminderEmail pipeline. Unit heads follow their unit's submission deadline, division
+ * heads their division's approval deadline, approved extensions included. A send day on a skipped weekday (Admin
+ * setting, e.g. Sunday) moves to the previous allowed day; nothing is sent on a skipped weekday. Missed days are not
+ * caught up; later runs on the same day are.
  *
  * Delivery key `auto:{cycle}:{role}:{area}:{user}:{deadline WIB YmdHi}:H-{n}` is unique in reminder_emails, so
  * repeated or concurrent runs never log or send the same reminder twice. A moved deadline yields new keys, but one
@@ -45,19 +47,26 @@ class AutoReminderService
             return [];
         }
         $today = $now->startOfDay();
+        if ($this->dayOff($today, $setting)) {
+            return [];
+        }
         $plan = [];
         foreach (AssessmentCycle::where('status', 'open')->orderBy('assessment_month')->get() as $cycle) {
             foreach (array_intersect(array_keys(self::TARGETS), $setting->targets) as $role) {
-                $due = $this->deadline($cycle, $role);
-                $offset = (int) round($today->diffInDays($due->startOfDay(), false));
-                if ($due <= $now || ! in_array($offset, $setting->offsets, true)) {
-                    continue;
-                }
                 foreach ($this->reminders->recipients($cycle, self::TARGETS[$role]['target']) as $recipient) {
-                    if ($recipient['deliverable']) {
-                        $plan[] = ['cycle' => $cycle, 'role' => $role, 'recipient' => $recipient, 'offset' => $offset, 'due' => $due,
-                            'key' => $this->prefix($cycle->id, $role, $recipient).$due->format('YmdHi').':H-'.$offset];
+                    if (! $recipient['deliverable'] || ! $recipient['due_at']) {
+                        continue;
                     }
+                    // The head's own deadline (extensions included); the most urgent offset whose send day is today.
+                    $due = CarbonImmutable::createFromFormat('Y-m-d H:i', $recipient['due_at'], self::ZONE);
+                    $offsets = array_filter($setting->offsets, fn ($n) => $this->sendDay($due, (int) $n, $setting)[0]->equalTo($today));
+                    if ($due <= $now || ! $offsets) {
+                        continue;
+                    }
+                    $offset = (int) min($offsets);
+                    $plan[] = ['cycle' => $cycle, 'role' => $role, 'recipient' => $recipient, 'offset' => $offset, 'due' => $due,
+                        'left' => (int) round($today->diffInDays($due->startOfDay(), false)),
+                        'key' => $this->prefix($cycle->id, $role, $recipient).$due->format('YmdHi').':H-'.$offset];
                 }
             }
         }
@@ -80,7 +89,7 @@ class AutoReminderService
             if (collect($today)->contains(fn ($key) => str_starts_with($key, $prefix))) {
                 continue;
             }
-            [$subject, $message] = $this->content($item['cycle'], $item['role'], $item['offset']);
+            [$subject, $message] = $this->content($item['cycle'], $item['role'], $item['left'], $item['due']);
             $id = $this->reminders->log($item['cycle'], $item['recipient'], $batch, $subject, $message, null, $item['key'], ['offset' => $item['offset']]);
             if ($id !== null) {
                 $ids[] = $id;
@@ -96,29 +105,65 @@ class AutoReminderService
      *
      * @return list<array{send_at: string, month: string, role: string, offset: int}>
      */
-    public function upcoming(CarbonImmutable $now, int $limit = 6): array
+    public function upcoming(CarbonImmutable $now, int $limit = 8): array
     {
         $setting = ReminderSetting::current();
         if (! $setting->enabled) {
             return [];
         }
-        $today = $now->setTimezone(self::ZONE)->startOfDay();
+        $now = $now->setTimezone(self::ZONE);
         [$hour, $minute] = array_map('intval', explode(':', $setting->send_time));
         $rows = [];
         foreach (AssessmentCycle::where('status', 'open')->get() as $cycle) {
+            // Every head's deadline, grouped: the period's own date and each later date from approved extensions.
+            $heads = collect($this->reminders->recipients($cycle, 'all_heads'))->filter(fn ($r) => $r['due_at']);
             foreach (array_intersect(array_keys(self::TARGETS), $setting->targets) as $role) {
-                $due = $this->deadline($cycle, $role);
-                foreach ($setting->offsets as $offset) {
-                    $at = $due->startOfDay()->subDays($offset)->setTime($hour, $minute);
-                    if ($at >= $today && $at < $due) {
-                        $rows[] = ['send_at' => $at->format('Y-m-d H:i'), 'month' => $cycle->assessment_month->format('Y-m'), 'role' => $role, 'offset' => $offset];
+                $base = $this->deadline($cycle, $role);
+                $groups = $heads->where('role', $role)->groupBy('due_at');
+                if ($groups->isEmpty()) {
+                    $groups = collect([$base->format('Y-m-d H:i') => collect()]);
+                }
+                foreach ($groups as $dueText => $group) {
+                    $due = CarbonImmutable::createFromFormat('Y-m-d H:i', $dueText, self::ZONE);
+                    $extended = $due->greaterThan($base);
+                    foreach ($setting->offsets as $offset) {
+                        [$day, $movedFrom] = $this->sendDay($due, (int) $offset, $setting);
+                        $at = $day->setTime($hour, $minute);
+                        if ($at < $now || $at >= $due) {
+                            continue;
+                        }
+                        $rows[] = ['send_at' => $at->format('Y-m-d H:i'), 'month' => $cycle->assessment_month->format('Y-m'), 'role' => $role, 'offset' => (int) $offset,
+                            'due' => $due->format('Y-m-d H:i'), 'moved_from' => $movedFrom?->format('Y-m-d'),
+                            'extended_areas' => $extended ? $group->count() : 0];
                     }
                 }
             }
         }
-        usort($rows, fn ($a, $b) => [$a['send_at'], $a['role']] <=> [$b['send_at'], $b['role']]);
+        usort($rows, fn ($a, $b) => [$a['send_at'], $a['role'], $a['due']] <=> [$b['send_at'], $b['role'], $b['due']]);
 
         return array_slice($rows, 0, $limit);
+    }
+
+    /**
+     * Day the reminder `offset` days before `due` is sent, and the original day when it had to move: a skipped
+     * weekday moves it to the previous allowed day.
+     *
+     * @return array{0: CarbonImmutable, 1: ?CarbonImmutable}
+     */
+    public function sendDay(CarbonImmutable $due, int $offset, ReminderSetting $setting): array
+    {
+        $original = $due->setTimezone(self::ZONE)->startOfDay()->subDays($offset);
+        $day = $original;
+        for ($i = 0; $i < 7 && $this->dayOff($day, $setting); $i++) {
+            $day = $day->subDay();
+        }
+
+        return [$day, $day->equalTo($original) ? null : $original];
+    }
+
+    public function dayOff(CarbonImmutable $day, ReminderSetting $setting): bool
+    {
+        return in_array($day->dayOfWeek, array_map('intval', $setting->skip_weekdays ?? []), true);
     }
 
     /** Delivery keys already logged on $now's WIB day. @return list<string> */
@@ -175,14 +220,16 @@ class AutoReminderService
     }
 
     /** @return array{0: string, 1: string} */
-    private function content(AssessmentCycle $cycle, string $role, int $offset): array
+    /** Subject and message; `left` counts the real days to the head's own deadline (send days may move earlier). */
+    private function content(AssessmentCycle $cycle, string $role, int $left, CarbonImmutable $due): array
     {
         $period = $cycle->assessment_month->locale('id')->translatedFormat('F Y');
-        $left = $offset === 0 ? 'berakhir hari ini' : "tinggal {$offset} hari";
+        $date = $due->setTimezone(self::ZONE)->locale('id')->translatedFormat('l, j F Y H.i').' WIB';
+        $when = $left === 0 ? 'berakhir hari ini' : "tinggal {$left} hari";
         $message = $role === 'kepala_unit'
-            ? "Batas pengajuan penilaian KPI staf periode {$period} {$left}. Mohon lengkapi dan ajukan sebelum batas waktu."
-            : "Batas persetujuan dan penilaian Kepala Unit/Ruang periode {$period} {$left}. Mohon tindak lanjuti sebelum batas waktu.";
+            ? "Batas pengajuan penilaian KPI staf periode {$period} {$when} ({$date}). Mohon lengkapi dan ajukan sebelum batas waktu."
+            : "Batas persetujuan dan penilaian Kepala Unit/Ruang periode {$period} {$when} ({$date}). Mohon tindak lanjuti sebelum batas waktu.";
 
-        return ["Pengingat KPI {$period} · H-{$offset}", $message];
+        return ["Pengingat KPI {$period} · H-{$left}", $message];
     }
 }

@@ -4,6 +4,7 @@ namespace App\Services\Organization;
 
 use App\Exceptions\BusinessRule;
 use App\Services\IdentityAccess\AccessContext;
+use App\Support\Positions;
 use App\Support\TabularUpload;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
@@ -240,7 +241,8 @@ class EmployeeImport
         $accounts = DB::table('users')->whereIn('login_nip', $nips)->when($lock, fn ($q) => $q->lockForUpdate())->get(['login_nip', 'name'])->keyBy(fn ($u) => $key($u->login_nip));
         $closed = DB::table('assessment_cycles')->where('status', 'closed')->pluck('assessment_month')->map(fn ($m) => substr($m, 0, 7))->flip();
         $earliest = substr($this->rules->earliestPlacementMonth(), 0, 7);
-        $default = substr($this->rules->month(), 0, 7);
+        // Empty month: the oldest period still in progress, as the staff form (a month is assessed after it ends).
+        $default = $earliest;
         $lines = $rows->filter(fn ($r) => $r['nip'] !== '')->groupBy(fn ($r) => $key($r['nip']))->map(fn ($group) => $group->pluck('line')->all());
 
         $checked = $rows->map(function ($r) use ($key, $positions, $units, $employees, $accounts, $closed, $earliest, $default, $lines, $fresh) {
@@ -362,7 +364,9 @@ class EmployeeImport
                     return $r + ['status' => 'existing', 'id' => $found->id, 'name' => $found->name, 'division_name' => $found->division_name ?? null,
                         'errors' => $errors, 'notes' => $notes];
                 }
-                if ($r['name'] === '') {
+                if ($resource === 'positions') {
+                    $errors[] = 'Jabatan tetap: gunakan kode '.implode(' atau ', array_keys(Positions::FIXED)).'. Jabatan baru tidak dapat dibuat.';
+                } elseif ($r['name'] === '') {
                     $errors[] = "Nama {$label} wajib diisi.";
                 } elseif (mb_strlen($r['name']) > 190) {
                     $errors[] = 'Nama maksimal 190 karakter.';

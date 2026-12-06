@@ -41,7 +41,7 @@ const KINDS = {
         set: 'positions',
         title: 'Jabatan',
         noun: 'jabatan',
-        description: 'Klasifikasi pekerjaan staf. Hak akses login diatur Admin.',
+        description: 'Jabatan tetap: Ketua Unit dan Pelaksana. Pilih salah satu saat menambah atau mengubah staf.',
         headers: ['Nama jabatan', 'Staf aktif', 'Status', 'Tindakan'],
     },
     staff: {
@@ -49,7 +49,7 @@ const KINDS = {
         title: 'Data Staf',
         noun: 'staf',
         description: 'Data kepegawaian tanpa akun login. Pindahkan unit melalui Mutasi.',
-        headers: ['Nama', 'Jabatan', 'Unit', 'KPI unit', 'Penilai', 'Status', 'Tindakan'],
+        headers: ['Nama', 'Jabatan', 'Unit', 'Penilai', 'Status', 'Tindakan'],
     },
 };
 const RESOURCES = { division: 'divisions', unit: 'units', position: 'positions', staff: 'employees' };
@@ -63,17 +63,14 @@ export function initStructure(c, s) {
         heads = initHeadWizard(s),
         transfers = initStaffTransfer(s),
         imports = initStaffImport(s);
-    const requested = new URLSearchParams(location.search).get('tab');
+    // Deep links (global search): ?tab=unit, ?q=<name or NIP> fills the search, ?open=new|import|transfer opens a form.
+    const params = new URLSearchParams(location.search),
+        requested = params.get('tab');
     let kind = KINDS[requested] ? requested : PAGE_KINDS[c.page] || 'division',
         detailController = null;
+    if (params.get('q')) $('[data-org-search]').value = params.get('q');
     const record = (type, id) => s.data[KINDS[type].set].find((r) => r.id === id);
     const position = (id) => s.data.positions.find((p) => p.id === id);
-    const unitKpi = (unitId) => {
-        const month = s.cycleKey;
-        return s.data.kpis.findLast(
-            (k) => !k.forPeople?.length && k.level === 'unit' && k.areaId === unitId && k.from <= month && (!k.until || k.until >= month),
-        );
-    };
 
     function render() {
         const config = KINDS[kind],
@@ -89,6 +86,7 @@ export function initStructure(c, s) {
         const primary = $('[data-org-primary]');
         primary.dataset.entityNew = kind;
         primary.textContent = `Tambah ${config.noun}`;
+        primary.hidden = kind === 'position';
         $('[data-quick-unit]').hidden = kind !== 'division';
         $('[data-staff-bulk]').hidden = kind !== 'staff';
         $('[data-staff-import]').hidden = kind !== 'staff';
@@ -108,6 +106,8 @@ export function initStructure(c, s) {
             }
         const rows = s.data[config.set].filter(
             (r) =>
+                // Old positions kept only for assessment history are not offered any more.
+                (kind !== 'position' || r.active) &&
                 `${r.name} ${r.nip || ''}`.toLowerCase().includes(q) &&
                 (active === 'all' || r.active === (active === 'active')),
         );
@@ -140,7 +140,6 @@ export function initStructure(c, s) {
                 position: () => [node('td', `${s.data.staff.filter((p) => p.active && p.positionId === r.id).length} staf`, 'num')],
                 staff: () => {
                     const unit = s.unit(placementNow(s, r)?.unitId),
-                        kpi = unit && unitKpi(unit.id),
                         assessor = s.account(unit?.headId)?.name,
                         next = scheduledPlacement(r),
                         where = node('td', unit?.name || 'Tanpa penempatan');
@@ -148,7 +147,6 @@ export function initStructure(c, s) {
                     return [
                         position(r.positionId)?.name || '-',
                         where,
-                        node('td', unit ? kpi?.name || 'Belum disusun' : '-', unit && !kpi ? 'text-xs text-warning' : 'text-xs'),
                         node('td', assessor || 'Belum ditetapkan', assessor ? 'text-xs' : 'text-xs text-warning'),
                     ];
                 },
@@ -164,7 +162,7 @@ export function initStructure(c, s) {
                 b.dataset[key] = r.id;
                 group.append(b);
             };
-            action('Ubah', 'entityEdit');
+            if (kind !== 'position') action('Ubah', 'entityEdit');
             if (r.active && (kind === 'division' || kind === 'unit')) action('Kepala', 'headChange');
             if (r.active && kind === 'staff') action('Mutasi', 'staffTransfer');
             if (kind === 'staff') action('Hapus', 'entityDelete');
@@ -463,7 +461,8 @@ export function initStructure(c, s) {
                 };
                 return b;
             };
-        actions.replaceChildren(button('Hapus', () => destroy(type, r), 'btn btn-danger org-detail-delete'), button('Ubah data', () => edit(type, r.id)));
+        // Positions are fixed (Ketua Unit, Pelaksana): read only.
+        actions.replaceChildren(...(type === 'position' ? [] : [button('Hapus', () => destroy(type, r), 'btn btn-danger org-detail-delete'), button('Ubah data', () => edit(type, r.id))]));
         if (r.active && (type === 'division' || type === 'unit')) actions.append(button('Ubah kepala…', () => heads.open(KINDS[type].set, r.id), 'btn btn-primary'));
         if (r.active && type === 'staff') actions.append(button('Mutasi…', () => transfers.open([r.id]), 'btn btn-primary'));
         loadHistory(type, r);
@@ -565,4 +564,6 @@ export function initStructure(c, s) {
     $('[data-org-active]').addEventListener('change', render);
     document.addEventListener('flow-updated', render);
     render();
+    const opener = { new: () => edit('staff'), import: () => imports.open(), transfer: () => transfers.open() }[params.get('open')];
+    if (opener && kind === 'staff') opener();
 }

@@ -164,3 +164,71 @@ Artisan::command('kpi:deadline-notices', function (DeadlineExtensionService $ext
 })->purpose('Mengirim email satu kali per area saat tenggat KU/KD lewat dan masih ada penilaian belum selesai.');
 
 Schedule::command('kpi:deadline-notices')->everyFifteenMinutes()->withoutOverlapping(30);
+
+Artisan::command('kpi:demo-seed {--force : Lewati konfirmasi} {--current : Isi penilaian demo periode berjalan (November 2026) yang sudah dibuka}', function () {
+    if ($this->option('current')) {
+        try {
+            $statuses = app(App\Services\Demo\DemoSeeder::class)->current(fn (string $line) => $this->line($line));
+        } catch (App\Exceptions\BusinessRule $e) {
+            $this->error($e->getMessage());
+
+            return 1;
+        }
+        $this->info('Penilaian demo periode berjalan: '.collect($statuses)->map(fn ($n, $s) => "{$s} {$n}")->implode(', ').'. Sisanya belum diisi.');
+        $cycle = DB::table('assessment_cycles')->where('assessment_month', App\Services\Demo\DemoSeeder::CURRENT.'-01')->value('id');
+        $requests = DB::table('deadline_extensions')->where('cycle_id', $cycle)->selectRaw('status, COUNT(*) as n')->groupBy('status')->pluck('n', 'status');
+        $this->info('Perpanjangan periode berjalan: '.($requests->isEmpty() ? 'tidak ada' : $requests->map(fn ($n, $s) => ['approved' => 'disetujui', 'pending' => 'menunggu keputusan'][$s] ?? $s)->map(fn ($label, $s) => "{$requests[$s]} {$label}")->implode(', ')).'.');
+
+        return 0;
+    }
+    $this->warn('Data demo tahun 2026: 4 divisi, 15 unit, 122 staf beserta kepala, pola KPI dan penilaian Januari – Oktober (ditutup),');
+    $this->warn('pola KPI November (periode berjalan) dan periode Desember yang dibuka. Email akun demo memakai domain .test dan email pengingat mati.');
+    $this->line('Hapus kapan saja dengan: php artisan kpi:demo-clear');
+    if (! $this->option('force') && ! $this->confirm('Cadangan database sudah dibuat dan data demo boleh ditambahkan?')) {
+        return 1;
+    }
+    $password = $this->secret('Kata sandi untuk semua akun demo (minimal 12 karakter, huruf dan angka)');
+    $confirmation = $this->secret('Ulangi kata sandi');
+    $validator = Validator::make(['password' => $password, 'password_confirmation' => $confirmation], ['password' => ['required', 'confirmed', Password::min(12)->letters()->numbers()]]);
+    if ($validator->fails()) {
+        $this->error($validator->errors()->first());
+
+        return 1;
+    }
+    try {
+        $result = app(App\Services\Demo\DemoSeeder::class)->run($password, fn (string $line) => $this->line($line));
+    } catch (App\Exceptions\BusinessRule $e) {
+        $this->error($e->getMessage());
+
+        return 1;
+    }
+    $this->info("Selesai dalam {$result['seconds']} detik: {$result['divisions']} divisi, {$result['units']} unit, {$result['staff']} staf aktif, {$result['assessments']} penilaian.");
+    $this->line('Akun demo (login NIP AB269xx, kata sandi yang Anda masukkan) terlihat di menu Akun Pengguna Admin.');
+
+    return 0;
+})->purpose('Mengisi data demo setahun (divisi, unit, staf, pola KPI, penilaian) untuk demo dan uji performa.');
+
+Artisan::command('kpi:demo-clear {--force : Lewati konfirmasi}', function () {
+    $count = DB::table('demo_records')->count();
+    if (! $count) {
+        $this->info('Tidak ada data demo.');
+
+        return 0;
+    }
+    if (! $this->option('force') && ! $this->confirm('Hapus seluruh data demo (akun, divisi, unit, staf, periode demo, pola dan penilaiannya)? Data asli tidak disentuh.')) {
+        return 1;
+    }
+    try {
+        $deleted = app(App\Services\Demo\DemoCleaner::class)->run();
+    } catch (App\Exceptions\BusinessRule $e) {
+        $this->error($e->getMessage());
+
+        return 1;
+    }
+    foreach ($deleted as $table => $rows) {
+        $this->line(str_pad($table, 32).$rows);
+    }
+    $this->info('Data demo dihapus.');
+
+    return 0;
+})->purpose('Menghapus seluruh data demo yang dibuat kpi:demo-seed.');

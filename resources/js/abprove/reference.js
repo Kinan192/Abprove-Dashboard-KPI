@@ -322,7 +322,10 @@ function report(c, s, d, link, filters, panel) {
                     template = s.template(p, key);
                 if (!template) continue;
                 template.items.forEach((item, index) => {
-                    const id = `${p.type}:${template.id}:${item.id}`,
+                    // Each month publishes its own template, so one row is the same KPI of the same area and
+                    // recipient type across the months (not one row per monthly template).
+                    const area = p.type === 'member' ? p.unitId : p.divisionId,
+                        id = `${p.type}:${area}:${String(item.name).trim().toLowerCase()}`,
                         row = groups.get(id) || {
                             name: item.name,
                             area:

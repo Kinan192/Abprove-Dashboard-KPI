@@ -33,6 +33,7 @@ Route::get('/audit', [FrontendController::class, 'show']);
 Route::get('/kpi-templates', [FrontendController::class, 'show']);
 Route::get('/settings', [FrontendController::class, 'show']);
 Route::put('/kpi-workspace', [KpiWorkspaceController::class, 'update']);
+Route::delete('/kpi-workspace/periods/{month}', [KpiWorkspaceController::class, 'destroyPeriod'])->where('month', '\d{4}-(0[1-9]|1[0-2])');
 Route::post('/kpi-workspace/import-preview', [KpiWorkspaceController::class, 'importPreview']);
 Route::post('/kpi-workspace/import', [KpiWorkspaceController::class, 'import']);
 Route::post('/cycles/{cycle}/close', [CycleController::class, 'close'])->whereNumber('cycle');

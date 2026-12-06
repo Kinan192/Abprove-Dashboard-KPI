@@ -62,6 +62,24 @@ export function activityLabel(action) {
         (resources[resource] || action.replaceAll('.', ' '))
     );
 }
+/**
+ * Action codes whose shown label contains `text` (case-insensitive), so a search for "menambah staf" or "menutup
+ * periode" finds the activity although the log stores "employees.created" / "cycle.closed".
+ */
+export function actionsMatching(text) {
+    const q = String(text || '').trim().toLowerCase();
+    if (q.length < 3) return [];
+    const keys = [
+        ...Object.keys(exact),
+        ...Object.keys(resources).flatMap((resource) => Object.keys(verbs).map((verb) => `${resource}.${verb}`)),
+    ];
+    return [...new Set(keys)].filter((key) => activityLabel(key).toLowerCase().includes(q)).slice(0, 100);
+}
+/** Search parameter for log tables: the codes of the actions whose label matches the search text. */
+export function withActionSearch(params) {
+    const codes = actionsMatching(params.get('search'));
+    if (codes.length) params.set('search_actions', codes.join(','));
+}
 /** Filter options for server-side action filters (prefix match); one option per label. */
 export function activityActions() {
     const keys = [

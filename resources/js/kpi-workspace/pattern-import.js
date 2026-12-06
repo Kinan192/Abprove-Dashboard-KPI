@@ -124,7 +124,7 @@ export function importControls(state) {
 const fieldLabel = Object.fromEntries(EDIT_FIELDS);
 /** "IT baris 11 (Target, Formula)" lines of the corrections in a preview, for the import confirmation. */
 export function editSummary(edits, limit = 5) {
-    const lines = edits.slice(0, limit).map((e) => `${e.sheet ? `${e.sheet} ` : ''}baris ${e.line} (${[...Object.keys(e.fields).map((k) => fieldLabel[k] || k), ...(e.replace_rule ? ['formula pengganti'] : [])].join(', ')})`);
+    const lines = edits.slice(0, limit).map((e) => `${e.sheet ? `${e.sheet} ` : ''}baris ${e.line} (${e.skip ? 'dihapus dari impor' : [...Object.keys(e.fields).map((k) => fieldLabel[k] || k), ...(e.replace_rule ? ['formula pengganti'] : [])].join(', ')})`);
     return `${lines.join('; ')}${edits.length > limit ? `; +${edits.length - limit} lainnya` : ''}`;
 }
 /** Adapt a normalized preview row to the shared KPI editor, without guessing missing values. */
@@ -256,17 +256,23 @@ function sheetPanel(state, focus) {
 }
 /** Counts cover every parsed KPI; the label makes a manually filtered table explicit. */
 export function importCounts(p) {
-    const incomplete = p.rows.filter((r) => r.errors.length).length;
+    const incomplete = p.rows.filter((r) => r.errors.length).length,
+        skipped = p.rows.filter((r) => r.skipped).length,
+        used = p.rows.length - skipped;
     return {
         incomplete,
+        skipped,
+        used,
         text: p.onlyErrors
-            ? `${incomplete} dari ${p.rows.length} KPI · filter bermasalah aktif`
-            : `${p.rows.length} KPI · ${p.rows.length - incomplete} siap · ${incomplete} perlu dilengkapi`,
+            ? `${incomplete} dari ${used} KPI · filter bermasalah aktif`
+            : `${used} KPI · ${used - incomplete} siap · ${incomplete} perlu dilengkapi${skipped ? ` · ${skipped} dihapus dari impor` : ''}`,
     };
 }
 /** Sum every uploaded KPI, never just the filtered rows or current page. */
 function weightFooter(p) {
-    if (!p.rows.length) return '';
+    const rows = p.rows.filter((r) => !r.skipped);
+    if (!rows.length) return '';
+    p = { ...p, rows };
     const total = p.rows.reduce((sum, r) => sum + (Number.isFinite(r.weight) ? Math.round(r.weight * 10000) : 0), 0) / 10000,
         invalid = p.rows.filter((r) => !Number.isFinite(r.weight) || r.errors.some((e) => /^Bobot\b/i.test(e.column))).length,
         groups = new Set(p.rows.map((r) => r.sheet ?? r.pattern.trim().toLowerCase())).size,
@@ -282,10 +288,12 @@ function preview(p, state) {
         c = importControls(state),
         kpis = p.patterns.reduce((n, x) => n + x.count, 0),
         drafts = p.patterns.filter((x) => !x.complete).length,
-        { incomplete, text: counts } = importCounts(p);
-    const tiles = `<div class="gp-summary skp-import-summary"><div class="tone-neutral"><span>KPI terbaca</span><strong>${p.rows.length}</strong></div><div class="tone-teal"><span>KPI valid</span><strong>${p.rows.length - incomplete}</strong></div><div class="${incomplete ? 'tone-amber' : 'tone-neutral'}"><span>Perlu diperbaiki</span><strong>${incomplete}</strong></div><div class="tone-blue"><span>Pola baru</span><strong>${p.patterns.length}</strong></div></div>`;
+        { incomplete, used, text: counts } = importCounts(p);
+    const tiles = `<div class="gp-summary skp-import-summary"><div class="tone-neutral"><span>KPI diimpor</span><strong>${used}</strong></div><div class="tone-teal"><span>KPI valid</span><strong>${used - incomplete}</strong></div><div class="${incomplete ? 'tone-amber' : 'tone-neutral'}"><span>Perlu diperbaiki</span><strong>${incomplete}</strong></div><div class="tone-blue"><span>Pola baru</span><strong>${p.patterns.length}</strong></div></div>`;
     const bar = `<div class="skp-import-bar"><p data-skp-import-reason aria-live="polite">${esc(commitHint(state))}</p><div class="gp-actions">${button('import-clear', 'Batal')}${button('import-commit', `Impor ${p.patterns.length} pola`, '', 'btn btn-primary', !c.commit)}</div></div>`;
-    const fixed = p.edits.length ? ` ${p.edits.length} baris diperbaiki.` : '';
+    const removed = p.edits.filter((e) => e.skip).length,
+        changed = p.edits.length - removed,
+        fixed = `${changed ? ` ${changed} baris diperbaiki.` : ''}${removed ? ` ${removed} KPI dihapus dari impor.` : ''}`;
     const warned = warnedRows(p).length,
         directionInfo = warned ? `<p class="gp-help mx-5 mb-3">${warned} KPI memakai arah Naik bawaan. Gunakan Ubah bila diperlukan.</p>` : '';
     const summary = p.errorCount
@@ -323,10 +331,14 @@ export const importRowsTable = {
     },
     row: (ctx, r) => {
         const vars = (r.variables || []).map((v) => `${v.key}: ${v.label}${v.source === 'fixed' ? ` = ${v.value ?? '?'}` : ''}`).join('; ');
-        const fix = button('import-edit', r.errors.length ? 'Perbaiki' : 'Ubah', editKey(r.sheet, r.line), 'link skp-import-fix');
-        const check = `${r.edited ? tag('Diubah') : ''}${r.errors.length ? issues(r.errors, 'skp-import-errors') : tag('OK', 'success')}${fix}`;
+        const key = editKey(r.sheet, r.line),
+            skip = button('import-skip', r.skipped ? 'Kembalikan' : 'Hapus', key, `link skp-import-fix${r.skipped ? '' : ' text-danger'}`),
+            fix = r.skipped ? '' : button('import-edit', r.errors.length ? 'Perbaiki' : 'Ubah', key, 'link skp-import-fix');
+        const check = r.skipped
+            ? `${tag('Tidak diimpor')}${skip}`
+            : `${r.edited ? tag('Diubah') : ''}${r.errors.length ? issues(r.errors, 'skp-import-errors') : tag('OK', 'success')}<span class="inline-flex flex-wrap gap-x-3">${fix}${skip}</span>`;
         const line = r.sheet ? `<strong title="${esc(r.sheet)}">${esc(r.sheet)}</strong><small>baris ${r.line}</small>` : r.line;
         const weight = r.weight == null ? (r.source?.weight ? `—<small>Asal: ${esc(r.source.weight)}</small>` : '—') : `${num(r.weight, 4)}%`;
-        return `<tr class="${r.errors.length ? 'invalid' : ''}"><td data-label="${r.sheet ? 'Sheet · baris' : 'Baris'}" class="${r.sheet ? 'skp-import-line' : 'num'}">${line}</td><td data-label="Pola">${esc(r.pattern || '—')}</td><td data-label="KPI"><strong>${esc(r.name || '—')}</strong><small>${esc(r.pillar)}</small></td><td data-label="Target capaian">${r.target == null ? '—' : `${num(r.target, 4)} ${esc(r.unit)}`}<small>${esc(DIRECTIONS[r.direction] || '')}</small></td><td data-label="Bobot KPI" class="num">${weight}</td><td data-label="Formula"><code>${esc(r.formula || '—')}</code><small title="${esc(vars)}">${esc(vars)}</small>${sourceLine(r)}</td><td data-label="Cek">${check}</td></tr>`;
+        return `<tr class="${r.errors.length ? 'invalid' : ''}${r.skipped ? ' opacity-55' : ''}"><td data-label="${r.sheet ? 'Sheet · baris' : 'Baris'}" class="${r.sheet ? 'skp-import-line' : 'num'}">${line}</td><td data-label="Pola">${esc(r.pattern || '—')}</td><td data-label="KPI"><strong>${esc(r.name || '—')}</strong><small>${esc(r.pillar)}</small></td><td data-label="Target capaian">${r.target == null ? '—' : `${num(r.target, 4)} ${esc(r.unit)}`}<small>${esc(DIRECTIONS[r.direction] || '')}</small></td><td data-label="Bobot KPI" class="num">${weight}</td><td data-label="Formula"><code>${esc(r.formula || '—')}</code><small title="${esc(vars)}">${esc(vars)}</small>${sourceLine(r)}</td><td data-label="Cek">${check}</td></tr>`;
     },
 };

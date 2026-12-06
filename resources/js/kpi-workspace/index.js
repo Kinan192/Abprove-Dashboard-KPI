@@ -40,8 +40,6 @@ import {
     patternEdit,
     apply,
     matrix,
-    monitor,
-    assessment,
     TABLES,
     SUMMARIES,
     unitOptions,
@@ -81,14 +79,13 @@ import {
 import { humanFormula, recommendations } from './formula-config.js';
 import { newPeriod, defaultPeriodName, defaultSchedule } from './period-editor.js';
 
-const SCREENS = ['periods', 'period-edit', 'patterns', 'pattern', 'holders', 'import', 'apply', 'matrix', 'monitor', 'assessment'];
+const SCREENS = ['periods', 'period-edit', 'patterns', 'pattern', 'holders', 'import', 'apply', 'matrix'];
 const PERIOD_SCREENS = ['periods', 'period-edit'];
-const LIST_OF = { pattern: 'patterns', holders: 'patterns', import: 'patterns', assessment: 'monitor', 'period-edit': 'periods' };
-const needsAssessments = (screen) => ['monitor', 'assessment'].includes(screen);
+const LIST_OF = { pattern: 'patterns', holders: 'patterns', import: 'patterns', 'period-edit': 'periods' };
 const params = () => new URLSearchParams(location.search);
 /** Workspace document of a month: read from /hc/data/kpi-workspace, saved (PUT) to /hc/kpi-workspace. */
 const endpoint = (month, screen, base = '/hc/data/kpi-workspace') =>
-    `${base}?${new URLSearchParams({ cycle: month || '', include_assessments: needsAssessments(screen) ? '1' : '0' })}`;
+    `${base}?${new URLSearchParams({ cycle: month || '', include_assessments: '0' })}`;
 const screenOf = (c) => {
     const screen = params().get('screen');
     return SCREENS.includes(screen) ? screen : c.page === 'pengaturan' ? 'periods' : 'patterns';
@@ -111,7 +108,6 @@ function init(c, s) {
         data,
         index: derive(data),
         filter: { division: '', unit: '', position: '', role: '', status: '', search: '' },
-        monitor: { unit: '', kind: '', status: '', search: '' },
         selection: new Set(),
         /** "Pemakai pola" screen: the pattern shown, its filters, the change target and the selected holders. */
         holders: { patternId: '', search: '', role: '', state: '', target: '', selection: new Set() },
@@ -159,8 +155,7 @@ function init(c, s) {
         Object.assign(ctx.importState, { file: null, format: '', sheets: [], sheetSearch: '', selected: new Set(), edits: new Map(), preview: null, error: '', request: 0, checking: false });
     /** Selections, searches and status filters belong to one period; organisation filters stay while still valid. */
     function resetPeriodState() {
-        const f = ctx.filter,
-            m = ctx.monitor;
+        const f = ctx.filter;
         ctx.selection.clear();
         ctx.applyPattern = '';
         resetHolders();
@@ -168,9 +163,7 @@ function init(c, s) {
         if (f.division && !ctx.index.divisions.has(f.division)) f.division = '';
         if (f.unit && !ctx.index.units.has(f.unit)) f.unit = '';
         if (f.position && !data.positions.some((p) => p.id === f.position)) f.position = '';
-        if (m.unit && !ctx.index.units.has(m.unit)) m.unit = '';
         Object.assign(f, { status: '', search: '' });
-        Object.assign(m, { status: '', search: '' });
         ctx.periodYear = ctx.index.month.slice(0, 4);
     }
     function setData(payload) {
@@ -255,7 +248,7 @@ function init(c, s) {
         let name = screen();
         const id = params().get('id') || '',
             month = params().get('cycle') || data.selectedMonth;
-        if (month !== data.selectedMonth || (needsAssessments(name) && !data.assessmentsLoaded)) {
+        if (month !== data.selectedMonth) {
             // Never leave the previous period's KPI or scores on screen while another period loads.
             if (month !== data.selectedMonth) paint(toolbar(name, month, true) + loadingView(month));
             host.setAttribute('aria-busy', 'true');
@@ -306,8 +299,6 @@ function init(c, s) {
             import: () => patternImport(ctx),
             apply: () => apply(ctx),
             matrix: () => matrix(ctx),
-            monitor: () => monitor(ctx),
-            assessment: () => assessment(ctx, id),
         };
         paint(toolbar(name, ctx.index.month) + views[name]());
         host.setAttribute('aria-busy', 'false');
@@ -321,7 +312,6 @@ function init(c, s) {
     function token(key) {
         if (key === 'apply' || key === 'matrix')
             return `${ctx.index.month}|${ctx.applyPattern}|${JSON.stringify(ctx.filter)}`;
-        if (key === 'monitor') return `${ctx.index.month}|${JSON.stringify(ctx.monitor)}`;
         if (key === 'periods') return ctx.periodYear;
         if (key === 'holders') {
             const { patternId, search, role, state } = ctx.holders;
@@ -777,6 +767,27 @@ function init(c, s) {
         }
         await closeImportEdit();
     }
+    /** Leaves a KPI row out of the import (or brings it back), then checks the file again with the same choice. */
+    async function toggleImportSkip(key) {
+        const state = ctx.importState,
+            p = state.preview;
+        if (!p || state.checking) return;
+        if (importControls(state).stale) return toast('Periksa pilihan sheet dulu.', true);
+        const [sheet, line] = JSON.parse(key),
+            previous = state.edits.get(key),
+            skip = !previous?.skip;
+        const rest = previous ? { ...previous } : { sheet, line, fields: {} };
+        delete rest.skip;
+        if (skip) state.edits.set(key, { ...rest, skip: true });
+        else if (Object.keys(rest.fields).length || rest.replace_rule) state.edits.set(key, rest);
+        else state.edits.delete(key);
+        const { ok, error } = await recheckImport({ quiet: true, keepPage: true });
+        if (!ok) {
+            if (previous) state.edits.set(key, previous);
+            else state.edits.delete(key);
+            toast(error || 'Pemeriksaan belum selesai. Coba lagi.', true);
+        }
+    }
     /** Keeps the sheet checklist (search, ticks), its status and the import button in step with the choice, without repainting. */
     function syncImportSheets() {
         const state = ctx.importState,
@@ -861,6 +872,22 @@ function init(c, s) {
                     ctx.period = clone(data.periods.find((p) => p.id === id));
                     ctx.periodEditing = id;
                 });
+            case 'period-delete': {
+                const period = data.periods.find((p) => p.id === id),
+                    patterns = data.patternSummary?.[id]?.patterns || 0;
+                if (!period || period.status !== 'planned') return toast('Hanya periode berstatus Direncanakan yang dapat dihapus.', true);
+                const detail = patterns ? `${patterns} pola KPI beserta penugasannya pada periode ini ikut dihapus. ` : '';
+                if (!(await confirm(`Hapus ${period.name}? ${detail}Tindakan ini tidak dapat dibatalkan.`, { label: 'Hapus periode' }))) return;
+                const fallback = data.periods.find((p) => p.id !== id && p.id <= id)?.id || data.periods.find((p) => p.id !== id)?.id || '';
+                const ok = await api.perform(null, async () => {
+                    setData(
+                        await api.request(`/hc/kpi-workspace/periods/${id}?${new URLSearchParams({ cycle: fallback, include_assessments: '0' })}`, 'DELETE', { revision }, { label: 'Menghapus periode…' }),
+                    );
+                });
+                if (!ok) return;
+                reset();
+                return go('periods', '', { keep: true, cycle: data.selectedMonth, message: `Periode “${period.name}” dihapus.` });
+            }
             case 'period-open': {
                 const period = data.periods.find((p) => p.id === id),
                     block = openBlock(period);
@@ -906,6 +933,8 @@ function init(c, s) {
                 return openImportEdit(id);
             case 'import-edit-reset':
                 return saveImportEdit(true);
+            case 'import-skip':
+                return toggleImportSkip(id);
             case 'pattern-delete': {
                 const question = pattern.count
                     ? `Hapus pola “${pattern.name}”? Pola dipakai ${pattern.count} orang; penugasan mereka dilepas sehingga mereka belum punya pola.`
@@ -1043,7 +1072,6 @@ function init(c, s) {
                 group = reset && host.contains(reset) ? reset.closest('[data-table-filters]') : null;
             if (!group) return;
             for (const el of $$('[data-skp-filter]', group)) ctx.filter[el.dataset.skpFilter] = '';
-            for (const el of $$('[data-skp-monitor-filter]', group)) ctx.monitor[el.dataset.skpMonitorFilter] = '';
             for (const el of $$('[data-skp-holder-filter]', group)) ctx.holders[el.dataset.skpHolderFilter] = '';
             resettingFilters = true;
             setTimeout(() => {
@@ -1141,9 +1169,6 @@ function init(c, s) {
         if (target.hasAttribute('data-skp-search')) {
             ctx.filter.search = target.value;
             refreshResults();
-        } else if (target.hasAttribute('data-skp-monitor-search')) {
-            ctx.monitor.search = target.value;
-            refreshResults();
         } else if (target.hasAttribute('data-skp-holder-search')) {
             ctx.holders.search = target.value;
             refreshResults();
@@ -1184,9 +1209,6 @@ function init(c, s) {
                 const unit = $('[data-skp-filter="unit"]', host);
                 if (unit) unit.innerHTML = unitOptions(ctx);
             }
-            refreshResults();
-        } else if (target.dataset.skpMonitorFilter) {
-            ctx.monitor[target.dataset.skpMonitorFilter] = target.value;
             refreshResults();
         } else if (target.dataset.skpHolderFilter) {
             ctx.holders[target.dataset.skpHolderFilter] = target.value;

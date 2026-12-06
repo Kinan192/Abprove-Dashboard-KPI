@@ -55,6 +55,7 @@ class PatternImportService
             'kpis' => array_sum(array_map(fn (array $pattern) => count($pattern['items']), $read['patterns'])),
             'names' => array_column($read['patterns'], 'name'),
             'edited' => count(array_filter($read['rows'], fn (array $row) => $row['edited'])),
+            'skipped' => $read['skippedCount'],
         ];
     }
 
@@ -69,6 +70,7 @@ class PatternImportService
         return match (true) {
             $read['errorCount'] > 0 => "File masih memiliki {$read['errorCount']} kesalahan. Periksa pratinjau.",
             $read['format'] === 'rsab' && ! $sheets => 'Pilih minimal satu lembar master KPI.',
+            $read['skippedCount'] > 0 => 'Semua KPI dihapus dari impor. Kembalikan minimal satu KPI.',
             default => 'File tidak berisi KPI.',
         };
     }

@@ -173,7 +173,19 @@ export function initStaffTransfer(s) {
         const wrap = node('div', null, 'table-wrap org-preview-table');
         wrap.append(table);
         root.append(wrap);
-        if (global || blocked) wizard.block();
+        const summary = $('[data-transfer-summary]', form);
+        summary.hidden = !!(global || blocked);
+        if (global || blocked) {
+            wizard.block();
+            return;
+        }
+        const body = node('div');
+        body.append(
+            node('strong', `${preview.staff.length} staf ke Unit ${target.unitName} (${target.divisionName}) mulai ${monthLabel(preview.effectiveFrom)}.`, 'block'),
+            node('span', `Penilai baru: ${target.headName || 'belum ada'}. Peninjau: ${target.divisionHeadName || 'belum ada'}. Penilaian Final dan histori sebelum bulan efektif tetap pada unit asal. Alasan: ${field(form, 'reason').value.trim()}`),
+        );
+        summary.replaceChildren(body);
+        $('[data-wizard-submit]', dialog).textContent = `Pindahkan ${preview.staff.length} staf`;
     }
 
     const wizard = createWizard(dialog, form, {
@@ -225,24 +237,11 @@ export function initStaffTransfer(s) {
             },
         },
         3: { enter: renderPreview },
-        4: {
-            enter() {
-                const target = preview.target,
-                    summary = $('[data-transfer-summary]', form),
-                    body = node('div');
-                body.append(
-                    node('strong', `${preview.staff.length} staf ke Unit ${target.unitName} (${target.divisionName}) mulai ${monthLabel(preview.effectiveFrom)}.`, 'block'),
-                    node('span', `Penilai baru: ${target.headName || 'belum ada'}. Peninjau: ${target.divisionHeadName || 'belum ada'}. Penilaian Final dan histori sebelum bulan efektif tetap pada unit asal. Alasan: ${field(form, 'reason').value.trim()}`),
-                );
-                summary.replaceChildren(body);
-            },
-        },
     });
 
     form.addEventListener('submit', async (event) => {
         event.preventDefault();
-        if (!field(form, 'confirmed').checked)
-            return error(form, 'Centang konfirmasi setelah meninjau dampak mutasi.');
+        if (!preview || preview.summary.blocked || preview.blockers.length) return;
         const items = preview.staff.map((row) => ({
             employee_id: row.employeeId,
             expected_placement_id: row.current?.placementId ?? null,

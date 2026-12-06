@@ -1,6 +1,6 @@
 import { $, $$, node, text, labelCycle, dateTime } from './flow-dom';
-import { paginate } from './pagination';
 import { initProfile } from './profile';
+import { searchResults, renderSearch } from './global-search';
 const CYCLE_STATUS = { open: 'Terbuka', closed: 'Ditutup', planned: 'Direncanakan' };
 export function initFlowRuntime(c, s) {
     // Period selected for the whole shell. Pages reload on a period change; the KPI workspace
@@ -181,43 +181,20 @@ export function initFlowRuntime(c, s) {
                     deadlines.append(item);
                 }
         }
-        const results = $('[data-search-results]'),
-            q = $('[data-flow-search]')?.value.toLowerCase() || '';
-        if (results) {
-            results.replaceChildren();
-            for (const [page, href] of Object.entries(c.links)) {
-                if (!page.toLowerCase().includes(q)) continue;
-                const a = node(
-                    'a',
-                    page.replace(/-/g, ' '),
-                    'menu-item capitalize',
-                );
-                a.href = link(page);
-                results.append(a);
-            }
-            for (const p of s.people()) {
-                if (!`${p.name} ${p.nip}`.toLowerCase().includes(q)) continue;
-                const a = node('a', `${p.name} · ${p.unitName}`, 'menu-item');
-                a.href = link(
-                    c.role === 'ku'
-                        ? 'nilai'
-                        : c.role === 'kd' && p.type === 'unit_head'
-                          ? 'nilai-kepala'
-                          : c.role === 'kd'
-                            ? 'persetujuan'
-                            : 'rekap',
-                    { person: p.id },
-                );
-                results.append(a);
-            }
-            if (!results.childElementCount)
-                results.append(
-                    node('p', 'Tidak ada hasil pencarian.', 'empty'),
-                );
-            paginate(results, 'search', { token: q, size: 5 });
-        }
+        renderGlobalSearch();
     }
-    $('[data-flow-search]')?.addEventListener('input', render);
+    /** Global search (Ctrl K): features, staff, heads, units and divisions in the loaded shell data. */
+    function renderGlobalSearch() {
+        const results = $('[data-search-results]'),
+            query = $('[data-flow-search]')?.value || '';
+        if (results) renderSearch(results, searchResults({ c, s, link, query }), query);
+    }
+    $('[data-flow-search]')?.addEventListener('input', renderGlobalSearch);
+    $('[data-flow-search]')?.addEventListener('keydown', (event) => {
+        if (event.key !== 'Enter') return;
+        event.preventDefault();
+        $('[data-search-results] [data-search-result]')?.click();
+    });
     document.addEventListener('flow-updated', render);
     initProfile({
         api: s.api,

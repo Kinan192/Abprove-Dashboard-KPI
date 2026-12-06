@@ -126,6 +126,53 @@ class IntegratedKpiWorkspace
         return ['revision' => $this->documents->write($document['id'], $document['revision'] + 1, $stored, $context->userId)];
     }
 
+    /**
+     * Deletes a period that is still planned (e.g. created for the wrong month), with its patterns and assignments.
+     * Open and closed periods, and periods with assessments or other history, stay.
+     */
+    public function deletePeriod(AccessContext $context, int $revision, string $month): array
+    {
+        $document = $this->documents->load(true);
+        if ($document['revision'] !== $revision) {
+            throw ValidationException::withMessages(['revision' => 'Data KPI sudah berubah. Muat ulang halaman sebelum menghapus.']);
+        }
+        $before = $this->normalize($document['data']);
+        $before['periods'] = $this->periods($before['periods']);
+        $period = collect($before['periods'])->firstWhere('id', $month) ?? $this->invalid('Periode tidak ditemukan. Muat ulang halaman.');
+        if ($period['status'] !== 'planned') {
+            throw new BusinessRule('PERIOD_NOT_PLANNED', 'Hanya periode berstatus Direncanakan yang dapat dihapus.', 422);
+        }
+        $cycle = AssessmentCycle::where('assessment_month', $month.'-01')->lockForUpdate()->first();
+        if ($cycle && DB::table('assessments')->where('cycle_id', $cycle->id)->exists()) {
+            throw new BusinessRule('CYCLE_IN_USE', 'Periode sudah memiliki penilaian dan tidak dapat dihapus.', 422);
+        }
+        DB::table('kpi_workspace_publications')->where('assessment_month', $month.'-01')->delete();
+        if ($cycle) {
+            foreach (['deadline_extensions', 'deadline_notices', 'assessment_events', 'reminder_emails'] as $table) {
+                if (DB::table($table)->where('cycle_id', $cycle->id)->exists()) {
+                    throw new BusinessRule('CYCLE_IN_USE', 'Periode sudah memiliki riwayat (perpanjangan atau pengingat) dan tidak dapat dihapus.', 422);
+                }
+            }
+            $snapshot = $cycle->toArray();
+            DB::table('cycle_categories')->where('cycle_id', $cycle->id)->delete();
+            DB::table('assessment_cycles')->where('id', $cycle->id)->delete();
+            $this->audit->record($context, 'assessment_cycle', $cycle->id, 'cycle.deleted', $snapshot + ['name' => $period['name']], null, 'Hapus periode Direncanakan');
+        }
+        foreach ($before['patterns'] as $pattern) {
+            if ($pattern['periodId'] === $month) {
+                $this->audit->record($context, 'kpi_pattern', 0, 'template.deleted', $pattern, null);
+            }
+        }
+        $stored = [
+            'version' => 2,
+            'periods' => array_values(array_filter($before['periods'], fn ($p) => $p['id'] !== $month)),
+            'patterns' => array_values(array_filter($before['patterns'], fn ($p) => $p['periodId'] !== $month)),
+            'patternAssignments' => array_values(array_filter($before['patternAssignments'], fn ($a) => $a['periodId'] !== $month)),
+        ];
+
+        return ['revision' => $this->documents->write($document['id'], $document['revision'] + 1, $stored, $context->userId)];
+    }
+
     /** Replaces the patterns and assignments of `month` in the stored document with the submitted ones. */
     private function merge(array $input, array $before, string $month): array
     {
@@ -238,7 +285,7 @@ class IntegratedKpiWorkspace
     private function periods(array $stored): array
     {
         $periods = collect($stored)->keyBy('id');
-        $usage = DB::table('assessments')->selectRaw("cycle_id, COUNT(*) as total, SUM(status = 'final') as finalized, SUM(status <> 'final') as pending")->groupBy('cycle_id')->get()->keyBy('cycle_id');
+        $usage = DB::table('assessments')->selectRaw("cycle_id, COUNT(*) as total, SUM(status = 'final') as finalized, SUM(status <> 'final') as pending, AVG(IF(status = 'final', total_score_raw, NULL)) as average")->groupBy('cycle_id')->get()->keyBy('cycle_id');
         $categories = DB::table('cycle_categories')->orderBy('sort_order')->get()->groupBy('cycle_id');
         $date = fn ($value) => CarbonImmutable::parse($value)->setTimezone('Asia/Jakarta')->format('Y-m-d\TH:i');
         foreach (AssessmentCycle::orderBy('assessment_month')->get() as $cycle) {
@@ -251,6 +298,8 @@ class IntegratedKpiWorkspace
                 'categories' => ['sb' => (float) ($ranges['sb'] ?? $ranges['sangat_baik'] ?? 90), 'b' => (float) ($ranges['b'] ?? $ranges['baik'] ?? 80), 'c' => (float) ($ranges['c'] ?? $ranges['cukup'] ?? 70)],
                 'businessId' => $cycle->id, 'managed' => (bool) $cycle->workspace_managed,
                 'hasAssessments' => ($use->total ?? 0) > 0, 'hasFinal' => ($use->finalized ?? 0) > 0, 'hasPending' => ($use->pending ?? 0) > 0,
+                // Results at a glance in the period list (closed periods show these instead of the readiness).
+                'results' => ['final' => (int) ($use->finalized ?? 0), 'unfinished' => (int) ($use->pending ?? 0), 'average' => $use?->average === null ? null : round((float) $use->average, 2)],
             ];
         }
 

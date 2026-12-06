@@ -23,7 +23,7 @@ class KpiPatternImportRequest extends MutationRequest
             'sheets' => ['nullable', 'array', 'max:100'],
             'sheets.*' => ['required', 'string', 'max:100', 'distinct'],
             'edits' => ['nullable', 'array', 'max:'.KpiPatternImport::MAX_ROWS],
-            'edits.*' => ['required', 'array:sheet,line,fields,replace_rule'],
+            'edits.*' => ['required', 'array:sheet,line,fields,replace_rule,skip'],
             'edits.*.sheet' => ['nullable', 'string', 'max:100'],
             'edits.*.line' => ['required', 'integer', 'min:1'],
             'edits.*.fields' => ['present', 'array:'.implode(',', KpiPatternImport::FIELDS)],
@@ -34,6 +34,8 @@ class KpiPatternImportRequest extends MutationRequest
             'edits.*.fields.variables.*.source' => ['required', 'in:manual,fixed'],
             'edits.*.fields.variables.*.value' => ['nullable', 'numeric'],
             'edits.*.replace_rule' => ['sometimes', 'boolean'],
+            // A KPI row HC leaves out of the import (not needed); the rest of its pattern is imported.
+            'edits.*.skip' => ['sometimes', 'boolean'],
         ];
         foreach (array_diff(KpiPatternImport::FIELDS, ['variables']) as $field) {
             $rules["edits.*.fields.{$field}"] = ['nullable', 'string', 'max:'.TabularUpload::MAX_CELL];
@@ -80,7 +82,8 @@ class KpiPatternImportRequest extends MutationRequest
             }
             ksort($fields);
 
-            return ['sheet' => $edit['sheet'] ?? null, 'line' => (int) $edit['line'], 'fields' => $fields, 'replace_rule' => filter_var($edit['replace_rule'] ?? false, FILTER_VALIDATE_BOOL)];
+            return ['sheet' => $edit['sheet'] ?? null, 'line' => (int) $edit['line'], 'fields' => $fields, 'replace_rule' => filter_var($edit['replace_rule'] ?? false, FILTER_VALIDATE_BOOL),
+                'skip' => filter_var($edit['skip'] ?? false, FILTER_VALIDATE_BOOL)];
         }, array_values($this->validated('edits') ?? []));
         usort($edits, fn ($a, $b) => [$a['sheet'] ?? '', $a['line']] <=> [$b['sheet'] ?? '', $b['line']]);
 

@@ -7,6 +7,7 @@ use App\Jobs\SendReminderEmail;
 use App\Models\AssessmentCycle;
 use App\Models\ReminderEmail;
 use App\Queries\ScopedRecords;
+use App\Services\Assessment\DeadlinePolicy;
 use App\Services\Audit\AuditWriter;
 use App\Services\IdentityAccess\AccessContext;
 use Illuminate\Database\QueryException;
@@ -25,7 +26,7 @@ class ReminderService
     /** Detail keys frozen on the log row and rendered by KpiReminderMail. */
     public const DETAILS = ['name', 'area', 'area_id', 'pending', 'secondary', 'total', 'due_at'];
 
-    public function __construct(private ScopedRecords $records, private AuditWriter $audit) {}
+    public function __construct(private ScopedRecords $records, private AuditWriter $audit, private DeadlinePolicy $deadlines) {}
 
     /**
      * Organisation-wide recipients: reminders are Admin-only (manual) or system-run (scheduled).
@@ -50,7 +51,8 @@ class ReminderService
                 $pending = max(0, $total - (int) ($done[$head->unit_id] ?? 0));
                 if ($target === 'all_heads' || $pending > 0) {
                     $rows->push($this->recipient($head, 'kepala_unit', $pending, (int) ($returned[$head->unit_id] ?? 0), $total,
-                        $cycle->submission_due_at));
+                        // The unit's own deadline: approved extensions included.
+                        $this->deadlines->submission($cycle, (int) $head->unit_id)));
                 }
             }
         }
@@ -66,7 +68,7 @@ class ReminderService
                 $unscored = max(0, (int) ($heads[$head->division_id] ?? 0) - (int) ($headsDone[$head->division_id] ?? 0));
                 if ($target === 'all_heads' || $approvals + $unscored > 0) {
                     $rows->push($this->recipient($head, 'kepala_divisi', $unscored, $approvals, (int) ($heads[$head->division_id] ?? 0),
-                        $cycle->approval_due_at));
+                        $this->deadlines->approval($cycle, (int) $head->division_id)));
                 }
             }
         }

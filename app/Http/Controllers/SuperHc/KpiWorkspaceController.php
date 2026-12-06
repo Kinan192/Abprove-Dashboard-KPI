@@ -4,6 +4,7 @@ namespace App\Http\Controllers\SuperHc;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\KpiMaster\KpiPatternImportRequest;
+use App\Http\Requests\KpiMaster\KpiPeriodDeleteRequest;
 use App\Http\Requests\KpiMaster\KpiWorkspaceRequest;
 use App\Services\IdentityAccess\AccessContext;
 use App\Services\IdentityAccess\MutationRunner;
@@ -37,6 +38,16 @@ class KpiWorkspaceController extends Controller
         $data = $request->validated();
         $this->mutations->run($request, $data, 'kpi-workspace.save', $this->superHcOnly(...),
             fn (AccessContext $ctx) => $this->workspace->save($ctx, (int) $data['revision'], $data['data']));
+
+        return $this->show($request);
+    }
+
+    /** Deletes a planned period (typo in the month, period not needed) with its patterns and assignments. */
+    public function destroyPeriod(KpiPeriodDeleteRequest $request, string $month): JsonResponse
+    {
+        $data = $request->validated() + ['month' => $month];
+        $this->mutations->run($request, $data, 'kpi-workspace.period-delete', $this->superHcOnly(...),
+            fn (AccessContext $ctx) => $this->workspace->deletePeriod($ctx, (int) $data['revision'], $month));
 
         return $this->show($request);
     }

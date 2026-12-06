@@ -69,7 +69,7 @@ Admin (`/admin/data/...`): `accounts` (berpaginasi), `logs/{audit|login|email}` 
     - Kode yang sudah ada tidak diubah.
     - File boleh berisi master saja tanpa staf.
   - Kepala: `heads/reassign-preview` + `heads/reassign`.
-  - KPI & Periode: `PUT kpi-workspace`, `kpi-workspace/import-preview` + `kpi-workspace/import`.
+  - KPI & Periode: `PUT kpi-workspace`, `DELETE kpi-workspace/periods/{YYYY-MM}` (hanya periode Direncanakan tanpa penilaian/riwayat; pola dan penugasannya ikut terhapus), `kpi-workspace/import-preview` + `kpi-workspace/import` (`edits[].skip` melewati satu KPI dari impor).
   - Periode dan perpanjangan: `cycles/{id}/close`, `extensions/grant`, `extensions/{id}/approve|reject`.
 - **Draft pengisian nilai (KU dan KD):**
   - `PUT assessment-drafts` (simpan otomatis) dan `DELETE assessment-drafts` (buang draft), body `{cycle_id, kind: score|review, subject_id[, payload]}`.

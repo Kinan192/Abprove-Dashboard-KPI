@@ -107,11 +107,21 @@
 .org-blockers {
     @apply whitespace-pre-line;
 }
+/* Compact stepper: numbered steps joined by a line, no empty columns. */
 .org-steps {
-    @apply grid grid-cols-4 gap-1 m-0 p-1 border border-line rounded-control bg-subtle list-none [counter-reset:org-step];
+    @apply flex items-center gap-2 m-0 p-0 list-none [counter-reset:org-step];
 }
 .org-steps li {
-    @apply [counter-increment:org-step] flex min-w-0 min-h-8.5 items-center justify-center gap-[7px] py-1 px-2 rounded-[9px] text-muted text-[12.5px] font-semibold whitespace-nowrap;
+    @apply [counter-increment:org-step] flex min-w-0 items-center gap-2 text-muted text-[12.5px] font-semibold whitespace-nowrap;
+}
+.org-steps li:not(:last-child) {
+    @apply flex-1;
+}
+.org-steps li:not(:last-child)::after {
+    @apply content-[''] h-px min-w-4 flex-1 bg-line;
+}
+.org-steps li[data-state='done']:not(:last-child)::after {
+    @apply bg-success;
 }
 .org-steps li::before {
     @apply content-[counter(org-step)] inline-grid shrink-0 place-items-center w-5 h-5 border border-line rounded-full bg-paper text-[11px] tabular-nums;
@@ -123,7 +133,7 @@
     @apply content-['✓'] border-transparent bg-success-soft;
 }
 .org-steps li[data-state='current'] {
-    @apply bg-paper text-link shadow-[0_1px_3px_rgb(23_43_54_/_0.12),0_0_0_1px_rgb(23_43_54_/_0.04)];
+    @apply text-link;
 }
 .org-steps li[data-state='current']::before {
     @apply border-transparent bg-primary text-white;
@@ -263,11 +273,8 @@
     @apply font-semibold;
 }
 @media (max-width: 600px) {
-    .org-steps {
-        @apply gap-0.5 p-[3px];
-    }
     .org-steps li {
-        @apply flex-col gap-0.5 min-h-11 py-1 px-0.5 text-[11px];
+        @apply gap-1.5 text-[11.5px];
     }
     .org-date-range {
         @apply grid-cols-[1fr];

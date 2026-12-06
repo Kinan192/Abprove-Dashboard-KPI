@@ -67,13 +67,15 @@ class ReminderController extends Controller
                 $setting->forceFill([
                     'enabled' => (bool) $data['enabled'], 'offsets' => $offsets, 'send_time' => $data['send_time'],
                     'targets' => array_values(array_intersect(array_keys(AutoReminderService::TARGETS), $data['targets'])),
+                    'skip_weekdays' => array_values(array_map('intval', $data['skip_weekdays'])),
                     'updated_by' => $ctx->userId,
                 ])->save();
                 $after = $setting->summary();
                 if ($after !== $before) {
                     $roles = array_map(fn ($role) => ['kepala_unit' => 'Kepala Unit/Ruang', 'kepala_divisi' => 'Kepala Divisi'][$role], $after['targets']);
                     $audit->record($ctx, 'reminder_setting', $setting->id, 'reminder.auto_updated', $before, $after,
-                        ($after['enabled'] ? 'Aktif' : 'Nonaktif').' · H-'.implode(', H-', $after['offsets']).' · '.$after['send_time'].' WIB · '.implode(', ', $roles));
+                        ($after['enabled'] ? 'Aktif' : 'Nonaktif').' · H-'.implode(', H-', $after['offsets']).' · '.$after['send_time'].' WIB · '.implode(', ', $roles)
+                        .' · tidak mengirim: '.(collect($after['skip_weekdays'])->map(fn ($d) => ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'][$d])->implode(', ') ?: '-'));
                 }
 
                 return $this->settingsPayload();

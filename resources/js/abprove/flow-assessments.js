@@ -1001,6 +1001,29 @@ export function initFlowAssessments(c, s, link) {
      * reached only through Final results, so their Final rows are enough. `keep` carries unsent
      * per-KPI notes across a saved KD score.
      */
+    /** Staff submissions waiting for the division head, in the order of the filtered list. */
+    function pendingReviews() {
+        return filtered()
+            .filter(
+                (p) =>
+                    p.type === 'member' &&
+                    s.assessment(p.id).status === 'Diajukan',
+            )
+            .map((p) => p.id);
+    }
+    /** "Pengajuan berikutnya (2/7)": where the open sheet stands among the waiting ones. */
+    function nextReviewLabel() {
+        const button = $('[data-flow-action="next-review"]');
+        if (!button) return;
+        const ids = pendingReviews(),
+            at = ids.indexOf(reviewed);
+        button.textContent =
+            ids.length && at !== -1
+                ? `Pengajuan berikutnya (${at + 1}/${ids.length})`
+                : ids.length
+                  ? `Pengajuan berikutnya (${ids.length} menunggu)`
+                  : 'Pengajuan berikutnya';
+    }
     async function review(id, key = s.cycleKey, keep = null) {
         const sequence = ++reviewSequence;
         try {
@@ -1113,6 +1136,7 @@ export function initFlowAssessments(c, s, link) {
         if (modes) modes.hidden = !allowed;
         if (allowed) applyReviewMode();
         renderReviewState();
+        nextReviewLabel();
         open('review-dialog');
     }
     /**
@@ -1680,21 +1704,28 @@ export function initFlowAssessments(c, s, link) {
         if (action === 'save-review') await saveReview();
         if (action === 'bulk-final') await decide([...selections]);
         if (action === 'next-review') {
-            const ids = filtered()
-                .filter(
-                    (p) =>
-                        p.type === 'member' &&
-                        s.assessment(p.id).status === 'Diajukan',
-                )
-                .map((p) => p.id);
-            const next = ids[ids.indexOf(reviewed) + 1] || ids[0];
-            if (next) {
-                leaveReview();
-                review(next);
-            } else {
-                close('review-dialog');
-                toast('Tidak ada pengajuan menunggu pada filter ini.');
+            const ids = pendingReviews(),
+                at = ids.indexOf(reviewed),
+                others = ids.filter((id) => id !== reviewed);
+            if (!others.length) {
+                // Nothing else waits: say so instead of reopening the same sheet.
+                if (at === -1) {
+                    close('review-dialog');
+                    toast('Semua pengajuan pada filter ini sudah ditinjau.');
+                } else
+                    toast(
+                        'Ini satu-satunya pengajuan yang masih menunggu pada filter ini.',
+                    );
+                return;
             }
+            const wrap = at === ids.length - 1,
+                next = at === -1 || wrap ? ids[0] : ids[at + 1];
+            leaveReview();
+            await review(next);
+            if (wrap)
+                toast(
+                    'Sudah sampai pengajuan terakhir; kembali ke pengajuan pertama yang menunggu.',
+                );
         }
         if (action === 'next-person') {
             const rows = s

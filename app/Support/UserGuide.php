@@ -245,15 +245,15 @@ final class UserGuide
                 ],
                 [
                     'id' => 'struktur', 'title' => 'Struktur & Staf', 'icon' => 'users', 'page' => 'struktur',
-                    'lead' => 'Data divisi, unit/ruang, jabatan, staf dan kepala setiap area. Isi berurutan: Divisi, Unit/Ruang, Jabatan, lalu Staf.',
+                    'lead' => 'Data divisi, unit/ruang, jabatan, staf dan kepala setiap area. Isi berurutan: Divisi, Unit/Ruang, lalu Staf.',
                     'steps' => [
                         'Pastikan Admin sudah membuat akun Kepala Divisi dan Kepala Unit/Ruang; setiap divisi dan unit/ruang wajib dipilihkan kepalanya saat dibuat.',
                         'Tab Divisi: tambah divisi dan pilih Kepala Divisi-nya.',
                         'Tab Unit: tambah unit atau ruang rawat inap, pilih divisinya dan Kepala Unit/Ruang-nya.',
-                        'Tab Jabatan: tambah jabatan pekerjaan staf (misalnya Perawat Pelaksana, Analis Laboratorium).',
+                        'Tab Jabatan: jabatan staf tetap dua, yaitu Ketua Unit dan Pelaksana. Jabatan tidak dapat ditambah, diubah atau dihapus.',
                         'Tab Staf: tambah staf dengan NIP unik, jabatan, unit/ruang dan bulan efektif penempatan.',
                         'Impor staf: unduh "Template XLSX", isi sheet Staf (kode jabatan dan unit dipilih dari dropdown), pilih berkas, periksa pratinjau, lalu tekan "Impor".',
-                        'Jabatan, divisi atau unit yang belum ada dapat ditambahkan di file yang sama: isi baris baru di sheet Jabatan, Divisi atau Unit dengan kode unik. Divisi dan unit baru wajib mengisi akun_kepala (email atau NIP login akun kepala dari Admin yang belum memimpin area lain). Semua dibuat sekaligus saat impor; kode yang sudah ada tidak diubah.',
+                        'Divisi atau unit yang belum ada dapat ditambahkan di file yang sama: isi baris baru di sheet Divisi atau Unit dengan kode unik. Kode jabatan hanya KETUA-UNIT atau PELAKSANA. Divisi dan unit baru wajib mengisi akun_kepala (email atau NIP login akun kepala dari Admin yang belum memimpin area lain). Semua dibuat sekaligus saat impor; kode yang sudah ada tidak diubah.',
                         'Mutasi staf massal: pilih staf, unit tujuan dan bulan efektif, periksa pratinjau, lalu simpan.',
                         'Staf dan kepala ikut KPI & Periode mulai bulan tertentu: "Mulai dinilai sejak" (staf) dan "Kepala mulai menjabat sejak" (unit/divisi). Isi bawaannya periode tertua yang belum ditutup, karena penilaian suatu bulan disiapkan setelah bulan itu berakhir. Bila staf atau kepala tidak muncul di KPI suatu periode, buka Ubah lalu majukan bulannya.',
                         'Ubah kepala area melalui "Ubah kepala…": ganti kepala, lepas kepala dengan pengganti, pindahkan kepala ke area lain, atau tukar kepala dua area.',
@@ -263,7 +263,7 @@ final class UserGuide
                         'Pratinjau perubahan kepala menunjukkan penilaian non-Final yang akan dilanjutkan oleh kepala baru.',
                         'Staf tidak memerlukan akun untuk dinilai.',
                         'Staf keluar/resign: tekan "Hapus" pada baris staf. Staf yang belum pernah dinilai dihapus permanen; staf yang sudah punya riwayat penilaian dinonaktifkan agar nilai dan riwayatnya tetap ada di laporan.',
-                        'Divisi, unit dan jabatan yang sudah dipakai tidak dihapus, melainkan dinonaktifkan lewat "Ubah".',
+                        'Divisi dan unit yang sudah dipakai tidak dihapus, melainkan dinonaktifkan lewat "Ubah".',
                     ],
                 ],
                 [
@@ -352,12 +352,12 @@ final class UserGuide
                         'Pengingat otomatis: atur jadwal pengiriman lalu tekan "Simpan". Jadwal berikutnya ditampilkan di halaman.',
                         'Kirim manual: pilih periode dan penerima, periksa "Daftar penerima" beserta jumlah pekerjaan yang belum selesai, lalu kirim.',
                     ],
-                    'notes' => ['Akun yang mematikan email pemberitahuan di Profil dilewati. Hasil pengiriman tercatat di Log sistem › Email ("Riwayat pengiriman").'],
+                    'notes' => ['Pengingat otomatis tidak dikirim pada hari yang dicentang di "Tidak mengirim pada" (bawaan: Minggu); pengingat yang jatuh di hari itu dikirim di hari sebelumnya.', 'Unit atau divisi yang mendapat perpanjangan tenggat diingatkan berdasarkan batas barunya.', 'Akun yang mematikan email pemberitahuan di Profil dilewati. Hasil pengiriman (Terkirim, Gagal atau Antre) tercatat di bagian Riwayat pengiriman di halaman ini.'],
                 ],
                 [
                     'id' => 'log', 'title' => 'Log sistem', 'icon' => 'clock', 'page' => 'log',
-                    'lead' => 'Catatan audit perubahan data, login/logout (termasuk percobaan gagal) dan pengiriman email.',
-                    'steps' => ['Pilih tab Audit, Login atau Email, saring bila perlu, lalu buka baris untuk melihat detailnya.'],
+                    'lead' => 'Catatan aktivitas perubahan data serta login/keluar (termasuk percobaan gagal, perangkat dan alamat IP).',
+                    'steps' => ['Pilih tab Aktivitas atau Login & keluar, saring bila perlu, lalu buka baris aktivitas untuk melihat rinciannya.'],
                     'notes' => ['Log hanya dapat dibaca. Pelaku tercatat sesuai identitasnya saat tindakan.'],
                 ],
                 ...self::shared('adm'),
@@ -366,7 +366,7 @@ final class UserGuide
             'faq' => [
                 ['Kepala baru tidak dapat masuk.', 'Pastikan akun aktif dan Super HC sudah menunjuknya sebagai kepala divisi atau unit.'],
                 ['Pengguna lupa kata sandi.', 'Pengguna dapat memakai "Lupa kata sandi?" di halaman masuk, atau Admin mengatur ulang kata sandinya di Akun pengguna.'],
-                ['Email pengingat tidak diterima.', 'Periksa Log sistem › Email untuk status pengiriman, dan pastikan penerima tidak mematikan email pemberitahuan di profilnya.'],
+                ['Email pengingat tidak diterima.', 'Periksa Riwayat pengiriman di halaman Pengingat Email untuk status pengiriman, dan pastikan penerima tidak mematikan email pemberitahuan di profilnya.'],
             ],
         ];
     }

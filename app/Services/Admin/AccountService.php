@@ -10,6 +10,7 @@ use App\Support\Like;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /** Login accounts are owned by Admin; area assignment of heads stays with Super HC. */
 class AccountService
@@ -127,7 +128,8 @@ class AccountService
             $taken = DB::table('users')->where(fn ($q) => $q->where('email', $value)->orWhere('login_nip', $value))
                 ->when($id, fn ($q) => $q->where('id', '!=', $id))->lockForUpdate()->exists();
             if ($taken) {
-                throw new BusinessRule('IDENTIFIER_CONFLICT', 'Email atau NIP login sudah dipakai akun lain.', 422);
+                // Field error, so the form shows it under the email or NIP field.
+                throw ValidationException::withMessages([$field => ($field === 'email' ? 'Email' : 'NIP login').' sudah dipakai akun lain.']);
             }
         }
     }

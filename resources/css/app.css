@@ -589,41 +589,48 @@ body[data-app-shell] {
     .nav-collapsed .sidebar-theme-label {
         @apply sr-only;
     }
-    .nav-collapsed .sidebar-theme {
-        @apply mx-2 flex-col p-1;
-    }
-    .nav-collapsed .sidebar .theme-switch {
-        @apply flex-col;
-    }
+    /* One column of 40px squares centred in the 64px rail. */
     .nav-collapsed .sidebar-scroll {
-        @apply overflow-visible pt-2;
+        @apply overflow-visible pt-1;
     }
     .nav-collapsed .sidebar-group-label {
         @apply hidden;
     }
-    /* Groups keep a hairline separator once their labels are hidden. */
+    .nav-collapsed .sidebar-nav {
+        @apply items-center gap-1 px-0;
+    }
+    /* Groups keep an inset hairline separator once their labels are hidden. */
     .nav-collapsed
         .sidebar-scroll
         .sidebar-nav
         + .sidebar-group-label
         + .sidebar-nav {
-        @apply mt-2 border-t border-line pt-2;
+        @apply mx-3 mt-2 border-t border-line pt-2;
     }
     .nav-collapsed .sidebar-support {
-        @apply mx-2 pt-2;
-    }
-    .nav-collapsed .sidebar-nav,
-    .nav-collapsed .sidebar-support .sidebar-nav {
-        @apply px-0;
-    }
-    .nav-collapsed .sidebar-scroll .sidebar-nav {
-        @apply px-2;
+        @apply mx-3 flex flex-col items-center pt-2;
     }
     .nav-collapsed .sidebar .nav-link {
-        @apply justify-center p-0;
+        @apply size-10 min-h-0 justify-center p-0;
     }
     .nav-collapsed .sidebar .nav-link.active::before {
-        @apply -left-2;
+        @apply -left-3;
+    }
+    /* Theme: only the current choice shows, as a plain 40px icon button; clicking it moves to the next (ui.js). */
+    .nav-collapsed .sidebar-theme {
+        @apply mx-0 mt-1 border-0 p-0;
+    }
+    .nav-collapsed .sidebar .theme-switch {
+        @apply bg-transparent p-0;
+    }
+    .nav-collapsed .sidebar .theme-switch button {
+        @apply hidden;
+    }
+    .nav-collapsed .sidebar .theme-switch button.active {
+        @apply flex size-10 bg-transparent text-faint shadow-none hover:bg-subtle hover:text-ink;
+    }
+    .nav-collapsed .sidebar .theme-switch .icon {
+        @apply size-[18px];
     }
     .nav-collapsed .sidebar .nav-link > .nav-label:not(.nav-count) {
         @apply pointer-events-none absolute top-1/2 left-[calc(100%+12px)] z-5 -translate-x-1 -translate-y-1/2 rounded-md bg-rail-deep px-2.5 py-1.5 text-xs leading-4 font-medium whitespace-nowrap text-white opacity-0 shadow-pop transition-[opacity,translate] duration-100;
@@ -1001,8 +1008,13 @@ a.btn[data-busy='true'] {
         @apply p-6;
     }
 }
+/* Narrow screens keep the global search as an icon button. */
 @media (max-width: 1150px) {
     .topbar .quick-search {
+        @apply size-9 min-w-0 flex-none justify-center p-0;
+    }
+    .topbar .quick-search > span,
+    .topbar .quick-search kbd {
         @apply hidden;
     }
 }

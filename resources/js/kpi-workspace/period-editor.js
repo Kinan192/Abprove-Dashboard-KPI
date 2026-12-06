@@ -159,6 +159,6 @@ export function periodEditor(p, old, setup = null) {
             )
             .join('')}</div><p class="gp-field-error" data-gp-error="categories" hidden></p></section>
         <p class="gp-note error" data-form-error role="alert" hidden></p>
-        <div class="fx-form-actions"><button class="btn btn-primary" type="submit" ${closed ? 'disabled' : ''}>${old ? 'Simpan perubahan' : 'Tambah periode'}</button>${button('nav', 'Batal', 'periods')}</div>
+        <div class="fx-form-actions"><button class="btn btn-primary" type="submit" ${closed ? 'disabled' : ''}>${old ? 'Simpan perubahan' : 'Tambah periode'}</button>${button('nav', 'Batal', 'periods')}${old?.status === 'planned' && !old.hasAssessments ? button('period-delete', 'Hapus periode', old.id, 'btn btn-danger ml-auto') : ''}</div>
     </form></section>`;
 }

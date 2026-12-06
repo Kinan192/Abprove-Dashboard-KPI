@@ -15,13 +15,18 @@ export function remoteQuery(root, state = FIRST_PAGE) {
     return params;
 }
 
-export function remoteTable({ api, root, endpoint, key, columns, renderRow, emptyText, onLoaded }) {
+/** `query(params)` may add parameters derived from the filters (e.g. action codes matching the search text). */
+export function remoteTable({ api, root, endpoint, key, columns, renderRow, emptyText, onLoaded, query }) {
     const tbody = $('tbody', root);
     const state = { ...FIRST_PAGE };
     let controller = null;
     let timer = null;
 
-    const filters = () => remoteQuery(root, state);
+    const filters = () => {
+        const params = remoteQuery(root, state);
+        query?.(params);
+        return params;
+    };
 
     function message(text) {
         const cell = node('td', text, 'empty text-sm');

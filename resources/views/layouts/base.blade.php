@@ -10,5 +10,7 @@
     @vite(['resources/css/app.css','resources/js/app.js'])
 </head>
 <body data-frontend-stack="blade-tailwind" @yield('body-attributes')>
+{{-- Collapsed desktop sidebar stays collapsed across pages: applied before the first paint (see ui.js SIDEBAR_KEY). --}}
+<script>try{if(localStorage.getItem('abprove-sidebar')==='collapsed'&&matchMedia('(min-width:901px)').matches)document.body.classList.add('nav-collapsed')}catch{}</script>
 @yield('body')
 </body></html>

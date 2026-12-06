@@ -76,6 +76,7 @@ export function initHeadWizard(s) {
                 if (PAIR.includes(op) && !target) throw new Error(`Pilih ${label.toLowerCase()} tujuan.`);
                 if (op !== 'swap' && !user)
                     throw new Error(freeHeads(s, role).length ? `Pilih akun ${roleLabel} pengganti.` : headHint(role, 0));
+                if (!field(form, 'reason').value.trim()) throw new Error('Alasan perubahan wajib diisi.');
                 const query = new URLSearchParams({ operation: op, area, area_id: record.id });
                 if (PAIR.includes(op)) query.set('target_area_id', target);
                 if (op !== 'swap') query.set('user_id', user);
@@ -107,23 +108,24 @@ export function initHeadWizard(s) {
                 root.append(cards);
                 if (preview.released.length)
                     root.append(node('p', `Tidak lagi memimpin area: ${preview.released.map((r) => r.name).join(', ')}. Akun tetap ada; Admin yang menonaktifkan akun bila perlu.`, 'notice notice-warning'));
-                const blockers = blockerNotice(preview.blockers, 'Perubahan belum dapat disimpan:');
+                const blockers = blockerNotice(preview.blockers, 'Perubahan belum dapat disimpan:'),
+                    summary = $('[data-head-summary]', form);
+                summary.hidden = !!blockers;
                 if (blockers) {
                     root.append(blockers);
                     wizard.block();
-                } else root.append(node('p', 'Tidak ada hambatan. Semua perubahan disimpan sekaligus.', 'notice notice-success'));
-            },
-        },
-        4: {
-            enter() {
-                const summary = $('[data-head-summary]', form);
-                summary.replaceChildren();
+                    return;
+                }
                 const list = node('ul');
                 list.append(...preview.areas.filter((x) => x.changed).map((x) =>
                     node('li', `${AREAS[x.area].label} ${x.name}: ${x.current?.name || 'tanpa kepala'} → ${x.next.name}`)));
                 const body = node('div');
-                body.append(node('strong', OPERATIONS[preview.operation].title, 'block'), list);
-                summary.append(body);
+                body.append(
+                    node('strong', OPERATIONS[preview.operation].title, 'block'),
+                    list,
+                    node('span', `Tidak ada hambatan; semua perubahan disimpan sekaligus. Alasan: ${field(form, 'reason').value.trim()}`, 'block mt-1'),
+                );
+                summary.replaceChildren(body);
             },
         },
     });
@@ -131,9 +133,8 @@ export function initHeadWizard(s) {
     form.addEventListener('submit', async (event) => {
         event.preventDefault();
         const reason = field(form, 'reason').value.trim();
+        if (!preview || preview.blockers.length) return;
         if (!reason) return error(form, 'Alasan perubahan wajib diisi.');
-        if (!field(form, 'confirmed').checked)
-            return error(form, 'Centang konfirmasi setelah meninjau dampak perubahan.');
         const op = preview.operation,
             [source, target] = preview.areas,
             payload = {

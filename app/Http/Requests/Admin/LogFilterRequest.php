@@ -14,6 +14,8 @@ class LogFilterRequest extends FormRequest
     {
         return [
             'search' => ['sometimes', 'nullable', 'string', 'max:160'],
+            // Action codes whose label matches the search text (computed by the page from its label list).
+            'search_actions' => ['sometimes', 'nullable', 'string', 'max:4000', 'regex:/^[a-z_]+(\.[a-z_]+)*(,[a-z_]+(\.[a-z_]+)*)*$/'],
             'role' => ['sometimes', 'nullable', Rule::in(AccountService::ROLES)],
             'action' => ['sometimes', 'nullable', 'string', 'max:80'],
             'event' => ['sometimes', 'nullable', Rule::in(LoginEvent::EVENTS)],
