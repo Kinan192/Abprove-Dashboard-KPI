@@ -4,7 +4,7 @@
 <div class="page-content mx-auto w-full max-w-[1120px]" data-guide>
     <header class="mb-6">
         <p class="mb-1 text-xs font-semibold tracking-[0.08em] text-link uppercase">{{ $guide['title'] }}</p>
-        <h2 class="lead">Cara memakai ABprove</h2>
+        <h2 class="lead">Cara memakai ABiva</h2>
         <p class="mt-2 max-w-[72ch] text-sm leading-6 text-muted">{{ $guide['intro'] }}</p>
         <label class="relative mt-4 block max-w-md">
             <span class="sr-only">Cari di panduan</span>

@@ -39,7 +39,7 @@ class PasswordReset
         );
         try {
             // Sent whatever the email preference: it is an account security message, not a reminder.
-            Mail::to($user->email, $user->name)->send(new KpiNoticeMail('Atur ulang kata sandi ABprove', 'emails.password-reset', [
+            Mail::to($user->email, $user->name)->send(new KpiNoticeMail('Atur ulang kata sandi ABiva', 'emails.password-reset', [
                 'recipientName' => $user->name,
                 'actionUrl' => url('/reset-password/'.$token).'?email='.rawurlencode($user->email),
                 'minutes' => self::MINUTES,

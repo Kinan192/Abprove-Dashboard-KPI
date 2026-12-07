@@ -5,6 +5,7 @@
 import { esc, heading, button, tag, note, num, table } from './markup.js';
 import { monthLabel, emptyKpi, ruleFor, pillarSuggestions } from './model.js';
 import { editor } from './formula-editor.js';
+import { csvText, CSV_TYPE } from '../abprove/csv.js';
 
 /** [header, short format hint, true when the column holds numbers]. */
 export const COLUMNS = [
@@ -37,13 +38,11 @@ function save(blob, name) {
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
-const csvCell = (v) => (/[",;\r\n]/.test(String(v)) ? `"${String(v).replaceAll('"', '""')}"` : String(v));
 
 export async function downloadTemplate(format, month) {
     const name = `template-pola-kpi-${month}`;
     if (format === 'csv') {
-        const lines = [COLUMNS.map(([h]) => h), ...SAMPLE].map((r) => r.map(csvCell).join(','));
-        return save(new Blob([`\uFEFF${lines.join('\r\n')}\r\n`], { type: 'text/csv;charset=utf-8' }), `${name}.csv`);
+        return save(new Blob([csvText([COLUMNS.map(([h]) => h), ...SAMPLE])], { type: CSV_TYPE }), `${name}.csv`);
     }
     const { XL } = await import('../abprove/xlsx');
     // Text cells keep the "@" format so a typed formula such as "A / B" never becomes an Excel formula.

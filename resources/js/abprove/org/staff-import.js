@@ -1,6 +1,7 @@
 import { $, node, field, error } from '../flow-dom';
 import { open, close, toast } from '../ui';
 import { MAX_BATCH, monthLabel } from './shared';
+import { csvText, CSV_TYPE } from '../csv';
 
 /** Mirrors EmployeeImport::COLUMNS (header of the first sheet / CSV). */
 const COLUMNS = ['nip', 'nama_lengkap', 'kode_jabatan', 'kode_unit', 'bulan_efektif'];
@@ -63,7 +64,7 @@ export function initStaffImport(s) {
      * Petunjuk sheet. The CSV template only has the staff header and references existing codes.
      */
     async function template(format) {
-        if (format === 'csv') return save(`\uFEFF${COLUMNS.join(',')}\r\n`, 'Template-Impor-Staf.csv', 'text/csv;charset=utf-8');
+        if (format === 'csv') return save(csvText([COLUMNS]), 'Template-Impor-Staf.csv', CSV_TYPE);
         const { XL } = await import('../xlsx');
         const head = (labels) => labels.map((v) => ({ v, s: XL.ST.headL })),
             text = (v) => ({ v, s: XL.ST.text }),

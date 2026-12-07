@@ -35,7 +35,7 @@
                 <tr><td height="3" bgcolor="{{ $t['brand_fill'] }}" style="height:3px;font-size:0;line-height:0;background-color:{{ $t['brand_fill'] }}">&nbsp;</td></tr>
                 <tr><td class="m-px" style="padding:18px 32px;border-bottom:1px solid {{ $t['line'] }}">
                     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse"><tr>
-                        <td valign="middle" style="font-size:20px;font-weight:800;line-height:24px;letter-spacing:-0.5px;color:{{ $t['brand'] }};white-space:nowrap">AB<span style="font-weight:600;color:{{ $t['ink'] }}">pro</span><span style="font-weight:800;color:{{ $t['logo_red'] }}">&#10003;</span><span style="font-weight:600;color:{{ $t['ink'] }}">e</span></td>
+                        <td valign="middle" style="font-size:20px;font-weight:800;line-height:24px;letter-spacing:-0.5px;color:{{ $t['brand'] }};white-space:nowrap">AB<span style="font-weight:600;color:{{ $t['ink'] }}">i</span><span style="font-weight:800;color:{{ $t['logo_red'] }}">&#10003;</span><span style="font-weight:600;color:{{ $t['ink'] }}">a</span></td>
                         <td valign="middle" align="right" class="m-hide" style="font-size:12px;line-height:16px;color:{{ $t['muted'] }};white-space:nowrap">KPI Kinerja<br><span style="color:{{ $t['faint'] }}">RS Awal Bros Botania</span></td>
                     </tr></table>
                 </td></tr>
@@ -52,7 +52,7 @@
                 {{-- Sign-off --}}
                 <tr><td class="m-px" style="padding:28px 32px">
                     <p style="margin:0;font-size:14px;line-height:22px;color:{{ $t['body'] }}">Terima kasih atas kerja sama Anda.</p>
-                    <p style="margin:2px 0 0;font-size:14px;font-weight:700;line-height:22px;color:{{ $t['ink'] }}">Tim HC · ABprove KPI Kinerja</p>
+                    <p style="margin:2px 0 0;font-size:14px;font-weight:700;line-height:22px;color:{{ $t['ink'] }}">Tim HC · ABiva KPI Kinerja</p>
                 </td></tr>
 
                 @if ($fallbackUrl)
@@ -67,7 +67,7 @@
 
             {{-- Footer --}}
             <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px"><tr><td class="m-px" align="center" style="padding:18px 32px 0;font-size:12px;line-height:19px;color:{{ $t['faint'] }}">
-                Email otomatis dari ABprove · KPI Kinerja, RS Awal Bros Botania. Mohon tidak membalas email ini.<br>
+                Email otomatis dari ABiva · KPI Kinerja, RS Awal Bros Botania. Mohon tidak membalas email ini.<br>
                 @if ($profileUrl)<a href="{{ $profileUrl }}" style="color:{{ $t['muted'] }};text-decoration:underline">Kelola preferensi email</a> · @endif Bantuan: hubungi Admin atau Super HC.
             </td></tr></table>
         </td></tr>

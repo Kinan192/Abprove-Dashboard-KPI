@@ -6,11 +6,11 @@
     $reasons = ['perangkat-lain' => \App\Http\Middleware\ActiveContext::REPLACED, 'berakhir' => 'Sesi berakhir. Silakan masuk kembali.', 'sandi' => 'Kata sandi berhasil diubah. Semua perangkat sudah dikeluarkan; silakan masuk dengan kata sandi baru.'];
     $sessionNote = session('session_expired') ?? ($reasons[request('sesi')] ?? null);
 @endphp
-@section('title', $titles[$mode][0].' · ABprove')
+@section('title', $titles[$mode][0].' · ABiva')
 @section('body-attributes') data-auth-page="{{ $mode }}" @endsection
 @section('body')
 <main class="login-grid">
-    <section class="login-brand" aria-label="ABprove RS Awal Bros Botania">
+    <section class="login-brand" aria-label="ABiva RS Awal Bros Botania">
         <x-abprove.brand :large="true"/>
         <div class="login-brand-copy"><p class="login-eyebrow">KPI Kinerja</p><h2>Penilaian kinerja bulanan yang rapi, terukur, dan transparan.</h2><p>Isi nilai, ajukan, dan pantau persetujuan KPI dalam satu ruang kerja.</p></div>
         <p class="text-xs text-muted">© RS Awal Bros Botania</p>

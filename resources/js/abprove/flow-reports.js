@@ -12,6 +12,7 @@ import {
 } from './flow-dom';
 import { toast } from './ui';
 import { paginate } from './pagination';
+import { csvText, CSV_TYPE } from './csv';
 
 const MONTH_NAMES = [
     'Januari',
@@ -108,22 +109,10 @@ function save(content, name, type) {
     anchor.click();
     setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
-/** RFC 4180 CSV with BOM; text that a spreadsheet would run as a formula is prefixed with an apostrophe. */
-function csvText(rows) {
-    const cell = (v) => {
-        if (v == null) return '';
-        if (typeof v === 'number') return String(v);
-        let value = String(v);
-        if (/^[=+\-@\t\r]/.test(value)) value = `'${value}`;
-        return /[",\r\n]/.test(value)
-            ? `"${value.replace(/"/g, '""')}"`
-            : value;
-    };
-    return `\ufeff${rows.map((r) => r.map(cell).join(',')).join('\r\n')}\r\n`;
-}
 /**
  * Workbook of one period export: summary, monthly recap, per-person period averages (ranges over
- * one month) and KPI item rows when requested. `csv` holds the monthly recap as plain rows.
+ * one month) and KPI item rows when requested. `csv` holds the monthly recap as plain rows (period and
+ * scope are in the file name; NIP is column `csvKeep`).
  */
 function periodWorkbook(d, XL, actorName) {
     const ST = XL.ST,
@@ -212,20 +201,13 @@ function periodWorkbook(d, XL, actorName) {
                 text(statusName(k)),
                 text(EXPORT_STATUS[k][1]),
             ]),
-            ['Rata-rata hanya dihitung dari penilaian Final.'],
-            [
+            [],
+            ...[
+                'Rata-rata hanya dihitung dari penilaian Final.',
                 'Nama, jabatan, unit, divisi dan KPI memakai snapshot saat penilaian diajukan.',
-            ],
-            [
                 'Pemutus Final memakai nama saat Final ditetapkan; data lama ditandai "catatan lama · nama saat ini".',
-            ],
-            ...(finalOnly
-                ? []
-                : [
-                      [
-                          'Baris Belum diisi hanya dibuat untuk periode yang sudah dibuka.',
-                      ],
-                  ]),
+                ...(finalOnly ? [] : ['Baris Belum diisi hanya dibuat untuk periode yang sudah dibuka.']),
+            ].map((note) => [{ v: `• ${note}`, s: ST.muted }]),
         ];
 
     const recapColumns = [
@@ -261,6 +243,7 @@ function periodWorkbook(d, XL, actorName) {
         { name: 'Ringkasan', cols: [26, 22, 14, 14, 14, 14, 14, 16], rows: summaryRows },
         {
             name: 'Rekap bulanan',
+            filter: true,
             cols: recapColumns.map(([, width]) => width),
             freeze: [3, 4],
             rows: [
@@ -293,6 +276,7 @@ function periodWorkbook(d, XL, actorName) {
         );
         sheets.push({
             name: 'Rata-rata periode',
+            filter: true,
             cols: [18, 30, 13, 24, 24, ...d.period.months.map(() => 11), 11, 14, 11, 11, 18],
             freeze: [2, 4],
             rows: [
@@ -351,6 +335,7 @@ function periodWorkbook(d, XL, actorName) {
             .sort((x, y) => order.get(x[0]) - order.get(y[0]) || x[1] - y[1]);
         sheets.push({
             name: 'Rincian KPI',
+            filter: true,
             cols: [16, 18, 30, 13, 24, 14, 22, 50, 24, 10, 10, 12],
             freeze: [3, 4],
             rows: [
@@ -391,15 +376,8 @@ function periodWorkbook(d, XL, actorName) {
         });
     }
 
-    const csv = [
-        [
-            'Periode laporan',
-            'Cakupan',
-            ...recapColumns.map(([label]) => label),
-        ],
-        ...recapValues.map((values) => [periodText, scopeText, ...values]),
-    ];
-    return { sheets, csv };
+    const csv = [recapColumns.map(([label]) => label), ...recapValues];
+    return { sheets, csv, csvKeep: [recapColumns.findIndex(([label]) => label === 'NIP')] };
 }
 /** First page of the notifications page; `filter` may come from the link (?filter=). */
 function notificationDefaults() {
@@ -866,13 +844,19 @@ export function initFlowReports(c, s, a, link) {
     }
     async function download() {
         const { XL } = await import('./xlsx');
-        const rows = exportSummary();
+        const rows = exportSummary(),
+            ST = XL.ST,
+            month = labelCycle(s.cycleKey),
+            head = (labels) => labels.map((v) => ({ v, s: ST.head })),
+            intro = (title, note) => [[{ v: title, s: ST.title }], [{ v: note, s: ST.muted }], []];
         const summary = {
             name: 'Rekap',
-            cols: [30, 18, 28, 30, 20, 18, 16, 18, 35, 35],
+            cols: [30, 18, 28, 30, 18, 16, 10, 16, 36, 36],
+            freeze: [1, 4],
+            filter: true,
             rows: [
-                ['KPI Kinerja'],
-                [
+                ...intro('Rekap Penilaian KPI', `${month} · ${rows.length} orang`),
+                head([
                     'Nama',
                     'Jenis',
                     'Unit',
@@ -883,16 +867,16 @@ export function initFlowReports(c, s, a, link) {
                     'Kategori',
                     'Temuan positif',
                     'Temuan negatif',
-                ],
+                ]),
                 ...rows.map((p) => [
                     p.name,
                     p.type === 'member' ? 'Staf' : p.job,
                     p.unitName,
                     p.divisionName,
-                    labelCycle(s.cycleKey),
-                    s.assessment(p.id).status,
-                    s.total(p.id),
-                    s.category(p.id).label,
+                    month,
+                    { v: s.assessment(p.id).status, s: ST.txtC },
+                    { v: s.total(p.id), s: ST.dec },
+                    { v: s.category(p.id).label, s: ST.txtC },
                     s.assessment(p.id).positive,
                     s.assessment(p.id).negative,
                 ]),
@@ -900,27 +884,38 @@ export function initFlowReports(c, s, a, link) {
         };
         const sheets = [
             summary,
-            ...rows.map((p) => ({
-                name: p.name,
-                cols: [38, 20, 12, 12, 16],
-                rows: [
-                    [p.name, p.unitName, 'Snapshot KPI'],
-                    ['KPI', 'Target', 'Bobot', 'Nilai', 'Hasil'],
-                    ...(s.template(p)?.items || []).map((r, i) => [
-                        r.name,
-                        r.target,
-                        r.weight,
-                        s.assessment(p.id).values[i] == null
-                            ? null
-                            : +s.assessment(p.id).values[i],
-                        s.assessment(p.id).values[i] == null
-                            ? null
-                            : (+s.assessment(p.id).values[i] * r.weight) / 100,
-                    ]),
-                ],
-            })),
+            ...rows.map((p) => {
+                const values = s.assessment(p.id).values,
+                    items = s.template(p)?.items || [];
+                return {
+                    name: p.name,
+                    cols: [44, 22, 11, 11, 13],
+                    freeze: [0, 4],
+                    rows: [
+                        ...intro(p.name, `${p.unitName} · ${month} · snapshot KPI`),
+                        head(['Indikator KPI', 'Target', 'Bobot (%)', 'Nilai', 'Hasil']),
+                        ...items.map((r, i) => {
+                            const value = values[i] == null || values[i] === '' ? null : +values[i];
+                            return [
+                                r.name,
+                                { v: r.target, s: ST.txtC },
+                                { v: +r.weight, s: ST.txtC },
+                                { v: value, s: ST.dec },
+                                { v: value == null ? null : (value * r.weight) / 100, s: ST.dec },
+                            ];
+                        }),
+                        [
+                            { v: 'Nilai total', s: ST.totL },
+                            { v: '', s: ST.totL },
+                            { v: Math.round(items.reduce((sum, r) => sum + +r.weight, 0) * 10000) / 10000, s: ST.totT },
+                            { v: '', s: ST.totT },
+                            { v: s.total(p.id), s: ST.totV },
+                        ],
+                    ],
+                };
+            }),
         ];
-        const bytes = XL.build(sheets),
+        const bytes = XL.build(sheets, { title: `Rekap Penilaian KPI ${month}` }),
             url = URL.createObjectURL(
                 new Blob([bytes], {
                     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -1076,11 +1071,7 @@ export function initFlowReports(c, s, a, link) {
         const book = periodWorkbook(data, XL, c.actor?.nama || ''),
             name = `Rekap-KPI_${data.period.key}_${fileSlug(data.scope.unit?.name || data.scope.division?.name || 'Semua-divisi')}`;
         if (format === 'csv')
-            save(
-                csvText(book.csv),
-                `${name}.csv`,
-                'text/csv;charset=utf-8',
-            );
+            save(csvText(book.csv, { keep: book.csvKeep }), `${name}.csv`, CSV_TYPE);
         else
             save(
                 XL.build(book.sheets, {

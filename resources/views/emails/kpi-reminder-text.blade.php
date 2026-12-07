@@ -1,4 +1,4 @@
-ABprove | KPI Kinerja · RS Awal Bros Botania
+ABiva | KPI Kinerja · RS Awal Bros Botania
 PENGINGAT PENILAIAN BULANAN — {{ $period }}
 
 Yth. {{ $recipientName }},
@@ -46,7 +46,7 @@ Lingkungan uji lokal: tautan hanya dapat dibuka di komputer tempat aplikasi berj
 Terima kasih atas kerja sama Anda.
 Administrasi KPI Kinerja
 
-Email otomatis dari ABprove | KPI Kinerja.
+Email otomatis dari ABiva | KPI Kinerja.
 Anda menerima email ini berdasarkan penugasan dan preferensi notifikasi akun.
 Kelola preferensi email: {{ $profileUrl }}
 Untuk bantuan, hubungi Admin organisasi Anda.

@@ -1,12 +1,12 @@
 @extends('layouts.base')
-@section('title',$vm->title().' · ABprove')
+@section('title',$vm->title().' · ABiva')
 @section('body-attributes') data-app-shell="abprove" data-page="{{ $vm->page }}" data-role="{{ $vm->role }}" @endsection
 @section('body')
 <script id="kpi-config" type="application/json">{!! json_encode($vm->clientConfig(),JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_THROW_ON_ERROR) !!}</script>
 <a href="#main-content" class="fixed -top-20 left-4 z-[100] rounded-control border border-line bg-paper px-4 py-3 font-semibold shadow-lg focus:top-3">Langsung ke konten</a>
 <button id="sidebar-scrim" type="button" class="fixed inset-0 z-40 bg-[rgb(10_20_22/0.42)]" data-action="sidebar-close" aria-label="Tutup navigasi" hidden></button>
 <aside id="sidebar" class="sidebar" aria-label="Navigasi utama">
-    <a href="{{ $vm->link('dashboard') }}" class="sidebar-brand" aria-label="ABprove, RS Awal Bros Botania – ke dashboard"><x-abprove.brand/></a>
+    <a href="{{ $vm->link('dashboard') }}" class="sidebar-brand" aria-label="ABiva, RS Awal Bros Botania – ke dashboard"><x-abprove.brand/></a>
     <div class="sidebar-scroll">
         <nav aria-label="Menu utama">
             @foreach($vm->navigationGroups() as $group => $items)

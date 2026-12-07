@@ -94,12 +94,17 @@ export function initKpi(c, s) {
         if (!k) throw new Error('KPI tidak lagi tersedia. Muat ulang halaman.');
         const area =
             k.level === 'unit' ? s.unit(k.areaId) : s.division(k.areaId);
+        const ST = XL.ST;
         const sheets = [
             {
                 name: 'Indikator KPI',
-                cols: [22, 50, 26, 26, 30, 22, 12],
+                cols: [24, 50, 28, 28, 30, 20, 12],
+                freeze: [0, 4],
+                filter: true,
                 rows: [
-                    [k.name, area?.name || '', k.from],
+                    [{ v: k.name, s: ST.title }],
+                    [{ v: `${area?.name || ''} · berlaku mulai ${k.from}`, s: ST.muted }],
+                    [],
                     [
                         'Pilar',
                         'Indikator',
@@ -108,21 +113,26 @@ export function initKpi(c, s) {
                         'Formula',
                         'Target',
                         'Bobot (%)',
-                    ],
+                    ].map((v) => ({ v, s: ST.head })),
                     ...k.items.map((i) => [
                         i.pillar,
                         i.name,
                         i.numerator,
                         i.denominator,
                         i.formula,
-                        i.target,
-                        +i.weight,
+                        { v: i.target, s: ST.txtC },
+                        { v: +i.weight, s: ST.txtC },
                     ]),
+                    [
+                        { v: 'Total bobot', s: ST.totL },
+                        ...Array.from({ length: 5 }, () => ({ v: '', s: ST.totL })),
+                        { v: Math.round(k.items.reduce((sum, i) => sum + +i.weight, 0) * 10000) / 10000, s: ST.totT },
+                    ],
                 ],
             },
         ];
         const url = URL.createObjectURL(
-            new Blob([XL.build(sheets)], {
+            new Blob([XL.build(sheets, { title: `Indikator KPI ${k.name}` })], {
                 type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
             }),
         );

@@ -1,10 +1,10 @@
 {{-- "Lupa kata sandi" link. Variables: $subject, $recipientName, $actionUrl, $minutes, $localLink. --}}
 <x-mail.layout
     :title="$subject"
-    :preheader="'Tautan atur ulang kata sandi ABprove, berlaku '.$minutes.' menit.'"
+    :preheader="'Tautan atur ulang kata sandi ABiva, berlaku '.$minutes.' menit.'"
     eyebrow="Keamanan akun"
     heading="Atur ulang kata sandi"
-    :lead="e('Kami menerima permintaan untuk mengatur ulang kata sandi akun ABprove Anda. Buat kata sandi baru melalui tombol di bawah.')"
+    :lead="e('Kami menerima permintaan untuk mengatur ulang kata sandi akun ABiva Anda. Buat kata sandi baru melalui tombol di bawah.')"
     :fallback-url="$actionUrl"
     :local-link="$localLink">
 
