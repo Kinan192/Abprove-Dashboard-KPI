@@ -11,6 +11,7 @@ use App\Queries\ScopedRecords;
 use App\Services\Audit\AuditWriter;
 use App\Services\IdentityAccess\AccessContext;
 use App\Services\KpiMaster\KpiFormula;
+use App\Services\Notification\AssessmentNotices;
 use Illuminate\Support\Facades\DB;
 
 class AssessmentService
@@ -21,7 +22,7 @@ class AssessmentService
     /** Action => history event. */
     private const EVENTS = ['resubmit' => 'resubmitted', 'withdraw' => 'withdrawn', 'adjust' => 'adjusted', 'return' => 'returned', 'approve' => 'approved'];
 
-    public function __construct(private ScopedRecords $records, private AuditWriter $audit, private AssessmentHistory $history, private DeadlinePolicy $deadlines) {}
+    public function __construct(private ScopedRecords $records, private AuditWriter $audit, private AssessmentHistory $history, private DeadlinePolicy $deadlines, private AssessmentNotices $notices) {}
 
     public function form(AccessContext $ctx, array $data): array
     {
@@ -195,6 +196,12 @@ class AssessmentService
         $this->history->record($ctx, self::EVENTS[$action], $before, $result, [
             'note' => $data['reason'] ?? null, 'notes' => $notes, 'bulk' => $bulk, 'request_id' => $data['request_id'] ?? null,
         ]);
+        // The unit head also gets the bell's action items by email: a return, or a Final with corrected scores.
+        if ($action === 'return') {
+            $this->notices->returned($id, DB::table('users')->where('id', $ctx->userId)->value('name'));
+        } elseif ($action === 'approve') {
+            $this->notices->finalized($id, $a->finalized_by_name_snapshot);
+        }
 
         return $result;
     }
@@ -264,7 +271,7 @@ class AssessmentService
             $value = $row['score'] === null || $row['score'] === '' ? null : bcadd((string) $row['score'], '0', 6);
             $formula = ($item->definition_snapshot['method'] ?? null) === 'formula';
             if ($value !== null && ! $formula && (bccomp($value, bcadd($value, '0', 0), 6) !== 0 || bccomp($value, '10', 6) < 0 || bccomp($value, '100', 6) > 0)) {
-                throw new BusinessRule('INVALID_SCORE', 'Nilai KD untuk KPI manual '.$item->kpi_name_snapshot.' harus bilangan bulat 10–100.', 422);
+                throw new BusinessRule('INVALID_SCORE', 'Nilai koreksi untuk KPI manual '.$item->kpi_name_snapshot.' harus bilangan bulat 10–100.', 422);
             }
             if ($value !== null && bccomp($value, self::proposal($item), 6) === 0) {
                 $value = null;
@@ -382,6 +389,9 @@ class AssessmentService
             $after = $a->fresh()->load('items')->toArray();
             $this->audit->record($ctx, 'assessment', $a->id, 'assessment.auto_finalized', $before, $after, 'Periode ditutup');
             $this->history->record($ctx, 'auto_finalized', $before, $after, ['note' => 'Difinalkan otomatis saat periode ditutup.']);
+            if ($a->assessment_kind === 'member') {
+                $this->notices->finalized($a->id, null);
+            }
             $count++;
         }
 

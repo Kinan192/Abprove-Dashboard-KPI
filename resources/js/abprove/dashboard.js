@@ -601,21 +601,21 @@ function closedItems(state) {
             value: fmt(m.final),
             unit: m.total ? `dari ${fmt(m.total)}` : '',
             hint: 'Hasil resmi periode ini',
-            href: link(list, { status: 'Final' }),
+            href: link(list, { status: 'Final', type: '' }),
         },
         {
             label: 'Tidak dinilai',
             icon: 'empty',
             value: fmt(none),
             hint: 'Tidak selesai saat ditutup · dikecualikan dari rerata',
-            href: link(list, { status: 'Tidak dinilai' }),
+            href: link(list, { status: 'Tidak dinilai', type: '' }),
         },
         {
             label: 'Periode ditutup',
             icon: 'waiting',
             value: closes ? shortDate(closes.at) : '–',
             hint: 'Data hanya dapat dibaca',
-            href: link(list, { status: 'all' }),
+            href: link(list, { status: 'all', type: '' }),
         },
     ];
 }

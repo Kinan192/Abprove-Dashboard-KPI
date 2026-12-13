@@ -54,6 +54,25 @@ class ScopedRecords
         return $q;
     }
 
+    /**
+     * Subjects to assess in a month: members(), where a Kepala Unit/Ruang of a workspace-managed month counts only
+     * with a KPI pattern published for them. A head without a pattern cannot be scored, so it is neither
+     * "Belum diisi" work nor "Tidak dinilai" once the period closes. Staff are unaffected: opening a period
+     * already requires every staff member to have a complete pattern.
+     */
+    public function subjects(AccessContext $ctx, bool $heads = false, ?string $month = null)
+    {
+        $month = substr($month ?? now('Asia/Jakarta')->startOfMonth()->format('Y-m-d'), 0, 10);
+        $q = $this->members($ctx, $heads, $month);
+        if ($heads && DB::table('assessment_cycles')->where('assessment_month', $month)->value('workspace_managed')) {
+            $q->whereExists(fn ($p) => $p->selectRaw('1')->from('kpi_workspace_publications as wp')
+                ->where('wp.assessment_month', $month)->whereNotNull('wp.template_id')
+                ->whereRaw("wp.person_key = CONCAT('head-', e.id)"));
+        }
+
+        return $q;
+    }
+
     public function units(AccessContext $ctx)
     {
         return DB::table('units')->when($ctx->role === 'kepala_unit', fn ($q) => $q->where('id', $ctx->unitId))

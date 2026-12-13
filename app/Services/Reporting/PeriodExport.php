@@ -169,7 +169,7 @@ class PeriodExport
                     continue;
                 }
                 $head = $subjectKind === 'unit_head';
-                $people = $this->records->members($ctx, $head, $month.'-01')
+                $people = $this->records->subjects($ctx, $head, $month.'-01')
                     ->whereNotExists($this->records->assessments($ctx)->toBase()->selectRaw('1')->where('cycle_id', $cycle->id)
                         ->where('assessment_kind', $subjectKind)->whereColumn($head ? 'assessments.subject_user_id' : 'assessments.employee_id', 'e.id'))
                     ->when($scope['division'], fn ($q, $d) => $q->where('d.id', $d['id']))

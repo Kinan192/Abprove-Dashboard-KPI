@@ -59,7 +59,7 @@ class ReminderService
         if (in_array($target, ['division_heads_pending', 'all_heads'], true)) {
             $waiting = DB::table('assessments')->where('cycle_id', $cycle->id)->where('status', 'submitted')
                 ->groupBy('division_id')->pluck(DB::raw('COUNT(*)'), 'division_id');
-            $heads = DB::query()->fromSub($this->records->members($everyone, true, $month), 'h')
+            $heads = DB::query()->fromSub($this->records->subjects($everyone, true, $month), 'h')
                 ->groupBy('division_id')->pluck(DB::raw('COUNT(*)'), 'division_id');
             $headsDone = DB::table('assessments')->where('cycle_id', $cycle->id)->where('assessment_kind', '!=', 'member')
                 ->whereIn('status', ['submitted', 'final'])->groupBy('division_id')->pluck(DB::raw('COUNT(*)'), 'division_id');

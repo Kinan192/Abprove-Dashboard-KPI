@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Services\IdentityAccess\BetterAuth;
+use App\Services\Notification\AssessmentNotices;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -17,6 +18,8 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->scoped(BetterAuth::class);
+        // Collects the staff assessment emails of one request and sends them after the response.
+        $this->app->scoped(AssessmentNotices::class);
     }
 
     /**

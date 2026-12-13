@@ -83,7 +83,7 @@ class DashboardSummary
     {
         $head = $kind === 'unit_head';
 
-        return $this->records->members($ctx, $head, $cycle->assessment_month)
+        return $this->records->subjects($ctx, $head, $cycle->assessment_month)
             ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('assessments as a')
                 ->whereColumn($head ? 'a.subject_user_id' : 'a.employee_id', 'e.id')->where('a.cycle_id', $cycle->id));
     }

@@ -913,7 +913,7 @@ function init(c, s) {
                 ctx.selection.clear();
                 return go('apply');
             case 'import-template':
-                return downloadTemplate(id, month);
+                return downloadTemplate(id, month, data);
             case 'import-commit':
                 return commitImport();
             case 'import-pick':

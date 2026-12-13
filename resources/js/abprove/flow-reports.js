@@ -576,6 +576,12 @@ export function initFlowReports(c, s, a, link) {
                       href,
                   }
                 : { title: `${n.name} dikembalikan ke Kepala Unit/Ruang`, detail: who, href };
+        if (n.status === 'corrected')
+            return {
+                title: `Nilai ${n.name} dikoreksi Kepala Divisi`,
+                detail: `${n.detail} · Final · lihat KPI yang diubah`,
+                href,
+            };
         if (n.status === 'submitted')
             return c.role === 'kd'
                 ? { title: `${n.name} menunggu persetujuan Anda`, detail: who, href }

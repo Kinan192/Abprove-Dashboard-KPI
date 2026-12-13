@@ -16,7 +16,7 @@ const MASTER_SHEETS = [
     ['positions', 'Jabatan', 'jabatan'],
 ];
 const GUIDE = [
-    '1. Sheet Staf: satu baris per staf. Kolom nip dan nama_lengkap wajib. kode_jabatan dan kode_unit dipilih dari daftar (dropdown). bulan_efektif ditulis TTTT-BB, misalnya 2026-11; kosong berarti periode tertua yang belum ditutup.',
+    '1. Sheet Staf: satu baris per staf. Kolom nip dan nama_lengkap wajib. kode_jabatan, kode_unit dan bulan_efektif dipilih dari daftar (dropdown); daftar unit menampilkan kode beserta namanya. bulan_efektif ditulis TTTT-BB, misalnya 2026-11; kosong berarti periode tertua yang belum ditutup.',
     '2. Jabatan tetap: KETUA-UNIT (Ketua Unit) atau PELAKSANA (Pelaksana); jabatan baru tidak dapat dibuat. Unit atau divisi yang belum ada di aplikasi: tambahkan barisnya di sheet Unit atau Divisi. Isi kode unik (maksimal 32 karakter tanpa spasi, misalnya UNIT-IT) dan namanya. Unit baru wajib mengisi kode_divisi dari sheet Divisi.',
     '3. Kode yang sudah ada di aplikasi tidak diubah. Kode baru dibuat otomatis saat impor, sebelum staf disimpan.',
     '4. Boleh mengimpor sheet Divisi dan Unit saja tanpa staf, misalnya untuk menyiapkan seluruh unit lebih dulu.',
@@ -60,8 +60,8 @@ export function initStaffImport(s) {
 
     /**
      * XLSX template: Staf (imported rows) plus the master sheets Jabatan, Unit and Divisi listing the active
-     * codes, each with free rows for new entries (created on import), drop-downs to the master codes and a
-     * Petunjuk sheet. The CSV template only has the staff header and references existing codes.
+     * codes, each with free rows for new entries (created on import), "KODE · Nama" drop-downs (sheet Daftar
+     * pilihan), input hints on every column and a Petunjuk sheet. The CSV template only has the staff header and references existing codes.
      */
     async function template(format) {
         if (format === 'csv') return save(csvText([COLUMNS]), 'Template-Impor-Staf.csv', CSV_TYPE);
@@ -82,24 +82,50 @@ export function initStaffImport(s) {
                     ? s.data.divisions.find((d) => d.active && d.headId === account.id)?.name
                     : s.data.units.find((u) => u.active && u.headId === account.id)?.name;
         const last = (count) => count + FREE_ROWS + 1,
-            staffEnd = MAX_BATCH + 1;
+            staffEnd = MAX_BATCH + 1,
+            unitRows = units.length + FREE_ROWS,
+            divisionRows = divisions.length + FREE_ROWS;
+        // "KODE · Nama" choices (the importer keeps the part before " · "). Units and divisions follow their
+        // sheets by formula, so a row typed there appears in the drop-downs; the cached value covers the listed ones.
+        const labelOf = (code, name) => (code ? `${code} · ${name || ''}`.trim() : ''),
+            follow = (sheet, row, entry) => ({
+                f: `IF(${sheet}!$A$${row}="","",${sheet}!$A$${row}&" · "&${sheet}!$B$${row})`,
+                v: entry ? labelOf(entry.code, entry.name) : '',
+                s: XL.ST.txt,
+            }),
+            months = [...new Set(s.data.cycles.filter((c) => c.status !== 'closed').map((c) => c.id))].sort();
+        const choiceRows = Math.max(positions.length, unitRows, divisionRows, heads.length);
+        const choices = Array.from({ length: choiceRows }, (_, i) => [
+            positions[i] ? { v: labelOf(positions[i].code, positions[i].name), s: XL.ST.txt } : null,
+            i < unitRows ? follow('Unit', i + 2, units[i]) : null,
+            i < divisionRows ? follow('Divisi', i + 2, divisions[i]) : null,
+            heads[i] ? { v: `${heads[i].email} · ${heads[i].name}`, s: XL.ST.txt } : null,
+        ]);
+        const pick = (column, count) => `'Daftar pilihan'!$${column}$2:$${column}$${count + 1}`;
         const sheets = [
             {
                 name: 'Staf',
-                cols: [22, 34, 26, 26, 16],
+                cols: [22, 34, 30, 40, 16],
                 freeze: [0, 1],
                 // Pre-formatted as text so NIP keeps leading zeros and the month is not turned into a date.
                 rows: [head(COLUMNS), ...Array.from({ length: MAX_BATCH }, () => COLUMNS.map(() => text(null)))],
                 validations: [
+                    { ref: `A2:A${staffEnd}`, prompt: ['NIP', 'Wajib. Ketik NIP tanpa spasi; angka 0 di depan tetap tersimpan.'] },
+                    { ref: `B2:B${staffEnd}`, prompt: ['Nama lengkap', 'Wajib. Nama lengkap beserta gelar.'] },
                     {
                         ref: `C2:C${staffEnd}`,
-                        list: `Jabatan!$A$2:$A$${positions.length + 1}`,
-                        prompt: ['Kode jabatan', 'Pilih KETUA-UNIT (Ketua Unit) atau PELAKSANA (Pelaksana).'],
+                        list: pick('A', positions.length),
+                        prompt: ['Jabatan', 'Pilih dari daftar: Ketua Unit atau Pelaksana.'],
                     },
                     {
                         ref: `D2:D${staffEnd}`,
-                        list: `Unit!$A$2:$A$${last(units.length)}`,
-                        prompt: ['Kode unit', 'Pilih dari sheet Unit. Unit baru: tambahkan dulu di sheet Unit.'],
+                        list: pick('B', unitRows),
+                        prompt: ['Unit', 'Pilih dari daftar (kode · nama unit). Unit baru: tambahkan dulu di sheet Unit.'],
+                    },
+                    {
+                        ref: `E2:E${staffEnd}`,
+                        ...(months.length ? { list: months } : {}),
+                        prompt: ['Bulan efektif', `Format TTTT-BB, mis. ${months[0] || '2026-12'}. Kosong = periode tertua yang belum ditutup.`],
                     },
                 ],
             },
@@ -112,7 +138,7 @@ export function initStaffImport(s) {
             },
             {
                 name: 'Unit',
-                cols: [26, 40, 26, 34],
+                cols: [26, 40, 34, 40],
                 freeze: [0, 1],
                 rows: [
                     head(['kode_unit', 'nama_unit', 'kode_divisi', 'akun_kepala']),
@@ -120,28 +146,30 @@ export function initStaffImport(s) {
                     ...free(4),
                 ],
                 validations: [
+                    { ref: `A${units.length + 2}:A${last(units.length)}`, prompt: ['Kode unit baru', 'Kode unik tanpa spasi, maksimal 32 karakter, mis. UNIT-IT.'] },
                     {
                         ref: `C2:C${last(units.length)}`,
-                        list: `Divisi!$A$2:$A$${last(divisions.length)}`,
-                        prompt: ['Kode divisi', 'Pilih dari sheet Divisi. Divisi baru: tambahkan dulu di sheet Divisi.'],
+                        list: pick('C', divisionRows),
+                        prompt: ['Divisi', 'Pilih dari daftar (kode · nama divisi). Divisi baru: tambahkan dulu di sheet Divisi.'],
                     },
                     {
                         ref: `D2:D${last(units.length)}`,
-                        list: `'Akun Kepala'!$A$2:$A$${heads.length + 1}`,
-                        prompt: ['Akun kepala unit', 'Wajib untuk unit baru: email atau NIP login akun Kepala Unit/Ruang yang belum memimpin unit lain (lihat sheet Akun Kepala).'],
+                        list: pick('D', heads.length),
+                        prompt: ['Akun kepala unit', 'Wajib untuk unit baru: akun Kepala Unit/Ruang yang belum memimpin unit lain (lihat sheet Akun Kepala).'],
                     },
                 ],
             },
             {
                 name: 'Divisi',
                 freeze: [0, 1],
-                cols: [26, 44, 34],
+                cols: [26, 44, 40],
                 rows: [head(['kode_divisi', 'nama_divisi', 'akun_kepala']), ...divisions.map((d) => [text(d.code), text(d.name), text(login(d.headId))]), ...free(3)],
                 validations: [
+                    { ref: `A${divisions.length + 2}:A${last(divisions.length)}`, prompt: ['Kode divisi baru', 'Kode unik tanpa spasi, maksimal 32 karakter, mis. DIV-PENUNJANG.'] },
                     {
                         ref: `C2:C${last(divisions.length)}`,
-                        list: `'Akun Kepala'!$A$2:$A$${heads.length + 1}`,
-                        prompt: ['Akun kepala divisi', 'Wajib untuk divisi baru: email atau NIP login akun Kepala Divisi yang belum memimpin divisi lain (lihat sheet Akun Kepala).'],
+                        list: pick('D', heads.length),
+                        prompt: ['Akun kepala divisi', 'Wajib untuk divisi baru: akun Kepala Divisi yang belum memimpin divisi lain (lihat sheet Akun Kepala).'],
                     },
                 ],
             },
@@ -161,11 +189,18 @@ export function initStaffImport(s) {
                 ],
             },
             {
+                name: 'Daftar pilihan',
+                cols: [34, 44, 44, 52],
+                freeze: [0, 1],
+                rows: [head(['Jabatan', 'Unit', 'Divisi', 'Akun kepala']), ...choices],
+            },
+            {
                 name: 'Petunjuk',
                 cols: [120],
                 rows: [
                     [{ v: 'Petunjuk pengisian template impor staf', s: XL.ST.title }],
-                    null,
+                    [{ v: 'Arahkan kursor ke sel untuk melihat petunjuk singkat; kolom berpanah dipilih dari daftar.', s: XL.ST.muted }],
+                    [],
                     ...GUIDE.map((line) => [{ v: line, s: XL.ST.txt }]),
                 ],
             },

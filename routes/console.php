@@ -232,3 +232,54 @@ Artisan::command('kpi:demo-clear {--force : Lewati konfirmasi}', function () {
 
     return 0;
 })->purpose('Menghapus seluruh data demo yang dibuat kpi:demo-seed.');
+
+Artisan::command('kpi:import-hc-2026 {--dry-run : Jalankan seluruh impor lalu batalkan (tidak ada yang tersimpan)} {--kadiv-name=Bu Deni} {--kadiv-nip=} {--kadiv-email=deni.maisyaf@awalbros.com} {--kanit-name=Bu Deni} {--kanit-nip=} {--kanit-email=hrd.btc@awalbros.com}', function () {
+    $dry = (bool) $this->option('dry-run');
+    $heads = [];
+    foreach (['kadiv' => 'Kepala Divisi Human Capital', 'kanit' => 'Kepala Unit SDM'] as $key => $label) {
+        $heads[$key] = [
+            'name' => $this->option("{$key}-name") ?: ($dry ? $label : $this->ask("Nama {$label}")),
+            'nip' => $this->option("{$key}-nip") ?: ($dry ? 'UJI-'.strtoupper($key) : $this->ask("NIP login {$label}")),
+            'email' => $this->option("{$key}-email"),
+        ];
+    }
+    $this->warn('Uji coba KPI HC 2026: Divisi Human Capital, Unit SDM, Ravina Tandon (Pelayanan HC) dan Annisa Afritika (Pengembangan HC),');
+    $this->warn('penilaian Januari – November 2026 (ditutup) dari realisasi xlsx, lalu periode Desember 2026 dibuka dengan kedua pola.');
+    DB::beginTransaction();
+    try {
+        $hc = DB::table('users')->where('role_key', 'super_hc')->where('is_active', true)->orderBy('id')->value('id');
+        if (! $hc && $dry) {
+            $hc = User::create(['name' => 'Super HC (uji impor)', 'email' => 'uji.impor@hc.test', 'role_key' => 'super_hc', 'is_active' => true, 'password' => bin2hex(random_bytes(16)).'a1'])->id;
+            DB::table('user_roles')->insert(['user_id' => $hc, 'role_key' => 'super_hc']);
+            DB::table('scope_assignments')->insert(['user_id' => $hc, 'role_key' => 'super_hc', 'assigned_by' => $hc, 'assigned_at' => now()]);
+        }
+        if (! $hc) {
+            throw new App\Exceptions\BusinessRule('NO_SUPER_HC', 'Belum ada Super HC aktif. Buat Admin (kpi:create-admin), lalu akun Super HC lewat menu Akun Pengguna.');
+        }
+        if ($dry) {
+            $password = bin2hex(random_bytes(16)).'a1';
+        } else {
+            $password = $this->secret('Kata sandi awal kedua akun kepala (minimal 12 karakter, huruf dan angka)');
+            $validator = Validator::make(['password' => $password], ['password' => ['required', Password::min(12)->letters()->numbers()]]);
+            if ($validator->fails()) {
+                throw new App\Exceptions\BusinessRule('PASSWORD', $validator->errors()->first());
+            }
+        }
+        $rows = app(App\Services\Import\Hc2026Import::class)->run((int) $hc, $heads['kadiv'], $heads['kanit'], $password, fn (string $line) => $this->line($line));
+        $this->table(['Staf', 'Periode', 'Status', 'Total'], array_map(fn ($r) => [$r->full_name, $r->cycle_id, $r->status, round((float) $r->total_score_raw, 2)], $rows));
+        if ($dry) {
+            DB::rollBack();
+            $this->info('Dry run selesai: semua langkah berhasil dan seluruh perubahan dibatalkan.');
+        } else {
+            DB::commit();
+            $this->info('Impor selesai.');
+        }
+    } catch (Throwable $e) {
+        DB::rollBack();
+        $this->error($e->getMessage());
+
+        return 1;
+    }
+
+    return 0;
+})->purpose('Uji coba: impor KPI HC 2026 (xlsx) sebagai riwayat penilaian Januari – November dan periode Desember.');

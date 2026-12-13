@@ -224,16 +224,32 @@ export const XL = (() => {
         return `<c r="${ref}"${s} t="inlineStr"><is><t xml:space="preserve">${x(c.v)}</t></is></c>`;
     }
     /**
-     * Drop-down lists: `[{ ref: 'C2:C501', list: 'Jabatan!$A$2:$A$700', prompt }]`. Values outside the list are
-     * allowed (with a warning) so a code added later to the source sheet can still be typed.
+     * Cell validations, each `{ ref: 'C2:C501', prompt?: [title, text], error?: [title, text], strict? }`:
+     *  - drop-down: `list` is a range ('Jabatan!$A$2:$A$700') or an array of short values (['naik', 'turun']);
+     *  - number: `number: 'decimal' | 'whole'` with `min`/`max`.
+     * Values outside the rule only warn, so a code added later to a source sheet can still be typed; `strict`
+     * rejects them (fixed choices such as Arah).
      */
     function validations(list) {
         if (!list || !list.length) return '';
+        // Without list or number the validation only shows its prompt (input hint).
+        const rule = (v) => (v.number ? `type="${v.number}" operator="between" ` : v.list ? 'type="list" ' : '');
+        const formulas = (v) =>
+            v.number
+                ? `<formula1>${v.min ?? 0}</formula1><formula2>${v.max ?? 999999999}</formula2>`
+                : v.list
+                  ? `<formula1>${x(Array.isArray(v.list) ? `"${v.list.join(',')}"` : v.list)}</formula1>`
+                  : '';
+        const error = (v) =>
+            v.error ||
+            (v.number
+                ? ['Angka di luar batas', `Isi angka ${v.min ?? 0}–${v.max ?? ''}.`]
+                : ['Isian tidak ada di daftar', v.strict ? 'Pilih salah satu isian dari daftar.' : 'Pilih dari daftar, atau tambahkan dulu isiannya di sheet sumber.']);
         return `<dataValidations count="${list.length}">${list
-            .map(
-                (v) =>
-                    `<dataValidation type="list" allowBlank="1" showInputMessage="${v.prompt ? 1 : 0}" showErrorMessage="1" errorStyle="warning" errorTitle="Kode tidak ada di daftar" error="Tambahkan dulu kodenya di sheet sumber, atau periksa ejaannya." ${v.prompt ? `promptTitle="${x(v.prompt[0])}" prompt="${x(v.prompt[1])}" ` : ''}sqref="${v.ref}"><formula1>${x(v.list)}</formula1></dataValidation>`,
-            )
+            .map((v) => {
+                const [errorTitle, errorText] = error(v);
+                return `<dataValidation ${rule(v)}allowBlank="1" showInputMessage="${v.prompt ? 1 : 0}" showErrorMessage="1" errorStyle="${v.strict ? 'stop' : 'warning'}" errorTitle="${x(errorTitle)}" error="${x(errorText)}" ${v.prompt ? `promptTitle="${x(v.prompt[0].slice(0, 32))}" prompt="${x(v.prompt[1].slice(0, 255))}" ` : ''}sqref="${v.ref}">${formulas(v)}</dataValidation>`;
+            })
             .join('')}</dataValidations>`;
     }
     const FOOTER = `&amp;L&amp;8&amp;K5C6B6EABiva · KPI Kinerja · ${x(RS)}&amp;R&amp;8&amp;K5C6B6EHalaman &amp;P dari &amp;N`;

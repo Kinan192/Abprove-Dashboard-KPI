@@ -26,7 +26,7 @@ const months = [
 ];
 const mean = (values) =>
     values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
-const format = (value, digits = 1) =>
+const format = (value, digits = 2) =>
     value == null
         ? '-'
         : new Intl.NumberFormat('id-ID', {
@@ -296,7 +296,7 @@ function matrixCell(value, key, current, button) {
     }
     const cls =
         value >= 90 ? 'heat-high' : value >= 80 ? 'heat-mid' : 'heat-low';
-    const el = button || node('span', format(value, 1));
+    const el = button || node('span', format(value));
     el.className = `heat-cell ${cls}`;
     td.append(el);
     return td;
@@ -476,7 +476,13 @@ function staffScores(s, filters, visible) {
     const order = $('[data-staff-score-order]')?.value;
     const rows = s
         .people('all', month)
-        .filter((p) => matches(p, filters, s, month))
+        // Someone with no KPI pattern in the whole range (e.g. a Kepala Unit/Ruang who is not assessed) has nothing to
+        // show: leave them out instead of a row of empty months.
+        .filter(
+            (p) =>
+                matches(p, filters, s, month) &&
+                visible.some((key) => s.template(p, key)),
+        )
         .map((p) => {
             const values = visible.map((key) =>
                 s.assessment(p.id, key).status === 'Final'

@@ -63,7 +63,7 @@ const parseReview = (raw, formula) => {
         : /^\d{1,3}$/.test(value) && +value >= 10 && +value <= 100;
     return valid
         ? { value: +value }
-        : { error: formula ? 'Nilai KD 0–100, maksimal 2 desimal.' : 'Nilai KD bilangan bulat 10–100.' };
+        : { error: formula ? 'Nilai koreksi harus 0–100, maksimal 2 desimal.' : 'Nilai koreksi harus bilangan bulat 10–100.' };
 };
 /** Whether any KD score draft differs from the saved reviewed scores. */
 const draftChanged = (w) =>
@@ -116,6 +116,8 @@ export function initFlowAssessments(c, s, link) {
                 .slice(0, 2)
                 .map((x) => x[0])
                 .join('');
+    /** A Kepala Unit/Ruang without a KPI pattern that month cannot be scored: no subject (as on the dashboard). */
+    const subject = (p, key = s.cycleKey) => p.type === 'member' || Boolean(s.template(p, key));
     const editable = (p) =>
         p &&
         ['Belum', 'Dikembalikan'].includes(s.assessment(p.id).status) &&
@@ -364,7 +366,7 @@ export function initFlowAssessments(c, s, link) {
         text(
             wrap,
             '[data-review-draft-state]',
-            draftMessage(k, 'Draft tersimpan. Nilai KD dan catatan tetap ada saat Anda membuka pengajuan lain.'),
+            draftMessage(k, 'Draft tersimpan. Nilai koreksi dan catatan tetap ada saat Anda membuka pengajuan lain.'),
         );
         $('[data-flow-action="discard-review-draft"]', wrap).hidden = !has;
     }
@@ -393,7 +395,7 @@ export function initFlowAssessments(c, s, link) {
         optionList(unit, units, 'Semua unit');
     }
     function filtered(key = s.cycleKey, finalOnly = false) {
-        let rows = s.people('all', key),
+        let rows = s.people('all', key).filter((p) => subject(p, key)),
             values = Object.fromEntries(
                 $$('[data-filter]').map((e) => [e.dataset.filter, e.value]),
             );
@@ -519,7 +521,7 @@ export function initFlowAssessments(c, s, link) {
             text(row, '[data-score-label]', `Nilai ${item.name}`);
             const output = $('[data-read-score]', row);
             output.hidden = !locked;
-            output.textContent = review ? `Usulan KU: ${proposal ?? '-'}` : (a.values[i] ?? '-');
+            output.textContent = review ? `Usulan Kepala Unit: ${proposal ?? '-'}` : (a.values[i] ?? '-');
             if (item.config?.method === 'formula') {
                 cell.replaceChildren();
                 a.inputs ||= {};
@@ -545,7 +547,7 @@ export function initFlowAssessments(c, s, link) {
                     message =
                         proposal == null || proposal === ''
                             ? 'Belum ada nilai.'
-                            : `${review ? 'Usulan KU (otomatis)' : 'Nilai otomatis'}: ${number(proposal)}`;
+                            : review ? `Usulan Kepala Unit: ${number(proposal)} (dihitung otomatis)` : `Nilai otomatis: ${number(proposal)}`;
                 else {
                     const result = calculate(item.config, a.inputs[i]);
                     a.values[i] = result.score;
@@ -558,17 +560,29 @@ export function initFlowAssessments(c, s, link) {
                 cell.append(summary);
             }
             if (review) {
+                // Correction box under the proposal: optional, empty keeps the unit head's score.
                 const label = node('label', null, 'assessment-review-field'),
-                    field = node('input', null, 'score-input num');
+                    field = node('input', null, 'field num'),
+                    formula = item.config?.method === 'formula';
                 field.type = 'text';
                 field.inputMode = 'decimal';
                 field.autocomplete = 'off';
                 field.maxLength = 6;
-                field.placeholder = 'Sesuai usulan';
+                field.placeholder = 'Sama dengan usulan';
                 field.dataset.reviewScore = i;
                 field.value = a.draft[i];
-                field.setAttribute('aria-label', `Nilai KD untuk ${item.name}`);
-                label.append(node('span', 'Nilai KD', 'assessment-review-label'), field);
+                field.setAttribute('aria-label', `Nilai koreksi Anda untuk ${item.name}`);
+                const title = node('span', 'Nilai koreksi Anda ', 'assessment-review-label');
+                title.append(node('span', '(opsional)', 'font-normal text-muted'));
+                label.append(
+                    title,
+                    field,
+                    node(
+                        'span',
+                        `Kosongkan bila setuju dengan usulan. ${formula ? 'Isi 0–100, boleh 2 desimal.' : 'Isi bilangan bulat 10–100.'}`,
+                        'assessment-review-hint',
+                    ),
+                );
                 cell.append(label);
             }
             // Reviewed score beside the proposal; filled by updateTotal.
@@ -696,8 +710,8 @@ export function initFlowAssessments(c, s, link) {
                 mark.textContent = !shown
                     ? ''
                     : a.revising
-                      ? `Nilai KD sebelumnya: ${number(reviewed)}`
-                      : `Nilai KD ${number(reviewed)} · usulan KU ${number(proposal)}`;
+                      ? `Koreksi Kepala Divisi sebelumnya: ${number(reviewed)}`
+                      : `Dikoreksi Kepala Divisi menjadi ${number(reviewed)} (usulan ${c.role === 'ku' ? 'Anda' : 'Kepala Unit'} ${number(proposal)})`;
                 row.classList.toggle('assessment-row-adjusted', shown && !a.revising);
             }
         });
@@ -729,6 +743,7 @@ export function initFlowAssessments(c, s, link) {
         const priority = { Dikembalikan: 0, Diajukan: 1, Belum: 2, Final: 3 };
         const rows = s
                 .people(kind)
+                .filter((p) => subject(p))
                 .sort((a, b) =>
                     c.role === 'ku'
                         ? priority[s.assessment(a.id).status] -
@@ -994,7 +1009,7 @@ export function initFlowAssessments(c, s, link) {
         const closed = s.canWrite('member', p.unitId);
         if (!closed) return '';
         const x = s.cycle();
-        return `${closed}${x?.status === 'open' && x.approval ? ` Batas persetujuan ${dateTime(x.approval)} WIB.` : ''} Nilai KD, pengembalian dan Final tidak tersedia.`;
+        return `${closed}${x?.status === 'open' && x.approval ? ` Batas persetujuan ${dateTime(x.approval)} WIB.` : ''} Koreksi nilai, pengembalian dan Final tidak tersedia.`;
     }
     /**
      * Opens one person-month. Months outside the page window are loaded first; earlier months are
@@ -1140,13 +1155,13 @@ export function initFlowAssessments(c, s, link) {
         open('review-dialog');
     }
     /**
-     * Division head decision modes of the open review: "Setujui" (read-only, Final), "Koreksi nilai" (Nilai KD
+     * Division head decision modes of the open review: "Setujui" (read-only, Final), "Koreksi nilai" (correction
      * fields, save or Final with them) and "Kembalikan" (flag KPIs with a required note, or return the whole
      * sheet with a required reason). Field visibility follows data attributes on the dialog (CSS).
      */
     const MODE_HELP = {
         approve: 'Tetapkan Final dengan nilai usulan Kepala Unit/Ruang. Lembar hanya dibaca.',
-        correct: 'Isi Nilai KD pada KPI yang Anda koreksi; kosongkan untuk memakai usulan Kepala Unit/Ruang. Usulan tetap tercatat di riwayat.',
+        correct: 'Isi "Nilai koreksi Anda" hanya pada KPI yang ingin diubah; KPI yang dikosongkan memakai usulan Kepala Unit/Ruang. Usulan asli tetap tercatat di riwayat, dan Kepala Unit/Ruang mendapat notifikasi setelah Final.',
         items: 'Centang KPI yang perlu diperbaiki dan tulis catatannya. Kepala Unit/Ruang hanya dapat mengubah KPI yang dicentang.',
         all: 'Seluruh lembar dibuka kembali untuk Kepala Unit/Ruang. Tulis alasan pengembalian.',
     };
@@ -1181,7 +1196,7 @@ export function initFlowAssessments(c, s, link) {
         text(
             dialog,
             '[data-flow-action="final"]',
-            reviewMode === 'correct' ? 'Tetapkan Final dengan Nilai KD' : 'Tetapkan Final',
+            reviewMode === 'correct' ? 'Tetapkan Final dengan nilai koreksi' : 'Tetapkan Final',
         );
         text(dialog, '[data-flow-action="return"]', 'Kembalikan ke Kepala Unit/Ruang');
         $('[data-review-mount] [data-score-error]')?.setAttribute('hidden', '');
@@ -1273,7 +1288,7 @@ export function initFlowAssessments(c, s, link) {
                 ),
             );
             const proposals = !full && changes.some((x) => x.proposal != null);
-            for (const label of ['KPI', 'Bobot', full ? 'Nilai' : 'Sebelum', ...(full ? [] : ['Sesudah']), ...(proposals ? ['Usulan KU'] : [])])
+            for (const label of ['KPI', 'Bobot', full ? 'Nilai' : 'Sebelum', ...(full ? [] : ['Sesudah']), ...(proposals ? ['Usulan Kepala Unit'] : [])])
                 headRow.append(node('th', label));
             table.append(headRow);
             for (const x of changes) {
@@ -1287,7 +1302,7 @@ export function initFlowAssessments(c, s, link) {
                 else
                     tr.append(
                         node('td', x.before == null ? '-' : number(x.before), 'numeric'),
-                        node('td', `${x.after == null ? '-' : number(x.after)}${x.reviewed ? ' (Nilai KD)' : ''}`, 'numeric'),
+                        node('td', `${x.after == null ? '-' : number(x.after)}${x.reviewed ? ' (koreksi Kepala Divisi)' : ''}`, 'numeric'),
                     );
                 if (proposals)
                     tr.append(node('td', x.proposal == null ? '-' : number(x.proposal), 'numeric'));
@@ -1395,7 +1410,7 @@ export function initFlowAssessments(c, s, link) {
         if (c.role !== 'kd' || !reviewWorking) return;
         const plan = reviewPlan();
         if (!plan) return;
-        if (!plan.reviews.length) return reviewError('Belum ada Nilai KD yang diubah.');
+        if (!plan.reviews.length) return reviewError('Belum ada nilai koreksi yang diisi.');
         const id = reviewWorking.personId,
             notes = reviewWorking.reviewNotes,
             k = draftKey('review', id);
@@ -1413,7 +1428,7 @@ export function initFlowAssessments(c, s, link) {
             await review(id, s.cycleKey, { notes });
             // Notes of KPIs without a saved score stay a draft.
             saveReviewDraft();
-            toast('Nilai KD tersimpan. Usulan Kepala Unit/Ruang tetap tercatat.');
+            toast('Nilai koreksi tersimpan. Usulan Kepala Unit/Ruang tetap tercatat.');
         });
     }
     /** Leaving a review keeps its KD scores and notes as a draft; the pending save is sent now. */
@@ -1464,7 +1479,7 @@ export function initFlowAssessments(c, s, link) {
                 }));
             } else if (!reason) return reviewError('Tulis alasan pengembalian seluruh penilaian.');
             body = { reason: reason || null, item_notes: notes };
-            extra = `${notes.length ? `Hanya ${notes.length} KPI yang dibuka untuk diperbaiki. ` : 'Seluruh lembar dibuka kembali. '}${draftChanged(single) ? 'Nilai KD yang belum disimpan tidak dipakai. ' : ''}Kepala Unit/Ruang memperbaiki lalu mengajukan ulang.`;
+            extra = `${notes.length ? `Hanya ${notes.length} KPI yang dibuka untuk diperbaiki. ` : 'Seluruh lembar dibuka kembali. '}${draftChanged(single) ? 'Nilai koreksi yang belum disimpan tidak dipakai. ' : ''}Kepala Unit/Ruang memperbaiki lalu mengajukan ulang.`;
         } else {
             // "Setujui" finalises with the proposals (plus KD scores saved earlier); drafts count only when correcting.
             const plan =
@@ -1472,7 +1487,7 @@ export function initFlowAssessments(c, s, link) {
                     ? reviewPlan()
                     : { reviews: [], reason: single ? reviewReason() : '' };
             if (single && reviewMode !== 'correct' && draftChanged(single))
-                extra = 'Nilai KD yang belum disimpan tidak dipakai. ';
+                extra = 'Nilai koreksi yang belum disimpan tidak dipakai. ';
             if (!plan) return;
             if (!plan.reviews.length && rows.some((p) => s.total(p.id) == null))
                 return toast('Ada pengajuan tidak lengkap. Periksa kembali.', true);
@@ -1486,7 +1501,7 @@ export function initFlowAssessments(c, s, link) {
                       single.snapshot.items,
                   )
                 : null;
-            extra = `${extra || ''}${plan.reviews.length ? `Nilai KD pada ${plan.reviews.length} KPI ikut disimpan. ` : ''}${total != null ? `Total ${number(total)}. ` : ''}Angka akan terkunci dan menjadi hasil resmi.`;
+            extra = `${extra || ''}${plan.reviews.length ? `Nilai koreksi pada ${plan.reviews.length} KPI ikut disimpan. ` : ''}${total != null ? `Total ${number(total)}. ` : ''}Angka akan terkunci dan menjadi hasil resmi.`;
         }
         const answer = await confirm(
             `${returned ? 'Kembalikan' : 'Tetapkan Final'} ${rows.length} penilaian: ${rows.map((p) => p.name).join(', ')}? ${extra}`,
@@ -1730,7 +1745,7 @@ export function initFlowAssessments(c, s, link) {
         if (action === 'next-person') {
             const rows = s
                 .people(kind)
-                .filter((p) => editable(p) && p.id !== selected);
+                .filter((p) => subject(p) && editable(p) && p.id !== selected);
             if (rows.length) select(rows[0].id);
             else toast('Tidak ada orang berikutnya yang perlu diisi.');
         }
@@ -1738,7 +1753,7 @@ export function initFlowAssessments(c, s, link) {
             const id = reviewWorking.personId;
             if (
                 !(await confirm(
-                    'Buang draft Nilai KD dan catatan untuk pengajuan ini?',
+                    'Buang draft nilai koreksi dan catatan untuk pengajuan ini?',
                     { label: 'Buang draft' },
                 ))
             )
@@ -1952,6 +1967,9 @@ export function initFlowAssessments(c, s, link) {
     if (c.page === 'persetujuan' && $('[data-filter="type"]'))
         $('[data-filter="type"]').value = 'member';
     const qs = new URLSearchParams(location.search);
+    // ?type= from a dashboard link whose count covers both kinds ('' = Staf & Kepala Unit/Ruang).
+    if (qs.has('type') && ['', 'member', 'unit_head'].includes(qs.get('type')) && $('[data-filter="type"]'))
+        $('[data-filter="type"]').value = qs.get('type');
     if (qs.get('division') && $('[data-filter="division"]'))
         $('[data-filter="division"]').value = qs.get('division');
     updateUnitFilter();

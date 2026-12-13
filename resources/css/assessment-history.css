@@ -17,12 +17,22 @@
     @apply block mt-1 text-[11px] text-warning whitespace-normal;
 }
 
-/* Division head reviewed score under the unit head's proposal. */
+/* Division head correction box under the unit head's proposal: label, field, hint. */
 .assessment-review-field {
-    @apply flex items-center justify-end gap-1.5 mt-1.5;
+    @apply col-span-full mt-2.5 grid basis-full gap-1 rounded-control border border-dashed border-line-strong bg-subtle p-2.5 text-left;
 }
 .assessment-review-label {
-    @apply text-[12px] font-semibold whitespace-nowrap;
+    @apply text-[12px] font-semibold text-ink;
+}
+.assessment-review-hint {
+    @apply text-[11.5px] leading-4 text-muted;
+}
+/* Correct mode: a wider dialog and Nilai column give the correction box room for its label and hint. */
+#review-dialog[data-review-mode='correct'] {
+    @apply w-[min(940px,calc(100%-32px))];
+}
+#review-dialog[data-review-mode='correct'] .score-table th:nth-child(4) {
+    @apply w-60;
 }
 .assessment-row-adjusted > td {
     @apply bg-warning-soft;
@@ -66,7 +76,7 @@
 }
 
 /* Division head review: one decision mode at a time. Approve shows the sheet read-only, correct adds the
-   "Nilai KD" fields, return either flags KPIs (checkbox + required note) or returns the whole sheet. */
+   "Nilai koreksi Anda" fields, return either flags KPIs (checkbox + required note) or returns the whole sheet. */
 .review-modes {
     @apply mb-4 grid gap-2;
 }
@@ -79,8 +89,8 @@
 #review-dialog:not([data-review-mode='return'][data-review-scope='items']) [data-item-note-wrap] {
     @apply hidden;
 }
-.assessment-review-field .score-input {
-    @apply w-28;
+.assessment-review-field .field {
+    @apply w-full;
 }
 .assessment-kpi-flag {
     @apply flex w-fit cursor-pointer items-center gap-2 text-[12.5px] font-medium;

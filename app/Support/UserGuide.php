@@ -65,12 +65,15 @@ final class UserGuide
                     'id' => 'perbaiki', 'title' => 'Memperbaiki penilaian yang dikembalikan', 'icon' => 'back', 'page' => 'nilai',
                     'lead' => 'Kepala Divisi dapat mengembalikan pengajuan beserta catatan agar Anda memperbaikinya.',
                     'steps' => [
-                        'Buka staf berstatus "Dikembalikan" (muncul paling atas di daftar dan di notifikasi).',
+                        'Buka staf berstatus "Dikembalikan" (muncul paling atas di daftar dan di notifikasi). Pengembalian juga dikirim ke email Anda beserta alasan, catatan per KPI dan batas ajuan ulang.',
                         'Baca catatan Kepala Divisi di atas lembar dan catatan per KPI.',
                         'Ubah nilai pada KPI yang dibuka. Jika pengembalian hanya untuk KPI tertentu, KPI lain terkunci.',
                         'Tekan "Ajukan ke Kepala Divisi" untuk mengajukan ulang.',
                     ],
-                    'notes' => ['Tab Riwayat pada lembar menampilkan seluruh perjalanan pengajuan, termasuk pengembalian dan koreksi sebelumnya.'],
+                    'notes' => [
+                        'Tab Riwayat pada lembar menampilkan seluruh perjalanan pengajuan, termasuk pengembalian dan koreksi sebelumnya.',
+                        'Bila Kepala Divisi mengoreksi nilai lalu menetapkan Final, Anda menerima notifikasi dan email "Nilai … dikoreksi Kepala Divisi" berisi KPI yang diubah, nilai usulan, nilai Final dan catatannya. KPI yang dikoreksi ditandai pada lembar beserta nilai usulan Anda.',
+                    ],
                 ],
                 [
                     'id' => 'pengajuan', 'title' => 'Pengajuan', 'icon' => 'inbox', 'page' => 'pengajuan',
@@ -133,7 +136,7 @@ final class UserGuide
             'flow' => [
                 ['Pengajuan masuk', 'Kepala Unit/Ruang mengajukan nilai staf. Pengajuan muncul di Persetujuan dan notifikasi.'],
                 ['Tinjau', 'Bandingkan dengan bulan lalu, baca temuan dan riwayat pengajuan.'],
-                ['Putuskan', 'Setujui menjadi Final, koreksi dengan Nilai KD, atau kembalikan dengan catatan.'],
+                ['Putuskan', 'Setujui menjadi Final, koreksi nilainya, atau kembalikan dengan catatan.'],
                 ['Nilai Kepala Unit/Ruang', 'Isi nilai setiap Kepala Unit/Ruang; hasilnya langsung Final.'],
             ],
             'sections' => [
@@ -154,13 +157,13 @@ final class UserGuide
                         'Tekan "Tinjau" pada sebuah pengajuan untuk membuka lembarnya.',
                         'Pilih keputusan di bagian atas dialog: "Setujui", "Koreksi nilai" atau "Kembalikan".',
                         'Setujui: tekan "Tetapkan Final". Nilai usulan Kepala Unit/Ruang menjadi hasil resmi.',
-                        'Koreksi nilai: isi kolom "Nilai KD" pada KPI yang dikoreksi (kosongkan untuk memakai usulan). Tekan "Simpan Nilai KD" untuk menyimpan tanpa memutuskan, atau "Tetapkan Final dengan Nilai KD".',
+                        'Koreksi nilai: isi kotak "Nilai koreksi Anda" hanya pada KPI yang ingin diubah (kosongkan untuk memakai usulan Kepala Unit/Ruang). Tekan "Simpan koreksi" untuk menyimpan tanpa memutuskan, atau "Tetapkan Final dengan nilai koreksi".',
                         'Kembalikan: pilih "KPI tertentu" lalu centang KPI dan tulis catatannya, atau "Seluruh penilaian" dengan alasan. Tekan "Kembalikan ke Kepala Unit/Ruang".',
                         'Tekan "Pengajuan berikutnya" untuk lanjut ke pengajuan lain tanpa menutup dialog.',
                     ],
                     'notes' => [
-                        'Nilai KD untuk KPI manual berupa bilangan bulat 10–100; untuk KPI berformula 0–100 dengan maksimal 2 desimal. Usulan Kepala Unit/Ruang tetap tercatat di riwayat.',
-                        'Nilai KD, catatan dan keputusan yang belum disimpan tersimpan otomatis sebagai draft, termasuk saat Anda membuka pengajuan lain.',
+                        'Nilai koreksi untuk KPI manual berupa bilangan bulat 10–100; untuk KPI berformula 0–100 dengan maksimal 2 desimal. Usulan Kepala Unit/Ruang tetap tercatat di riwayat, dan Kepala Unit/Ruang mendapat notifikasi dan email saat penilaian yang dikoreksi menjadi Final.',
+                        'Nilai koreksi, catatan dan keputusan yang belum disimpan tersimpan otomatis sebagai draft, termasuk saat Anda membuka pengajuan lain.',
                         'Kolom "Nilai bulan lalu" membantu membandingkan indikator yang sama dengan hasil Final bulan sebelumnya.',
                         'Untuk menyetujui banyak pengajuan sekaligus, centang pengajuan di tabel lalu tekan "Finalkan pilihan". Cara ini memakai nilai usulan tanpa koreksi.',
                     ],
@@ -204,10 +207,10 @@ final class UserGuide
             ],
             'statuses' => self::statuses(),
             'faq' => [
-                ['Apa beda "Simpan Nilai KD" dan "Tetapkan Final dengan Nilai KD"?', 'Simpan Nilai KD menyimpan koreksi Anda sementara pengajuan tetap menunggu keputusan. Tetapkan Final menyimpan koreksi sekaligus mengunci nilai sebagai hasil resmi.'],
+                ['Apa beda "Simpan koreksi" dan "Tetapkan Final dengan nilai koreksi"?', 'Simpan koreksi menyimpan koreksi Anda sementara pengajuan tetap menunggu keputusan. Tetapkan Final menyimpan koreksi sekaligus mengunci nilai sebagai hasil resmi.'],
                 ['Kapan memakai "Kembalikan" dibanding "Koreksi nilai"?', 'Kembalikan bila Kepala Unit/Ruang perlu memperbaiki data atau pengukurannya sendiri. Koreksi nilai bila Anda sudah yakin dengan nilai yang benar.'],
                 ['Mengapa tombol keputusan tidak dapat ditekan?', 'Dialog menjelaskan alasannya, misalnya pengajuan sudah Final, sudah dikembalikan, berasal dari periode lain, atau tenggat persetujuan sudah lewat.'],
-                ['Apakah koreksi saya terlihat oleh Kepala Unit/Ruang?', 'Ya. Riwayat penilaian mencatat nilai usulan, Nilai KD, catatan dan siapa yang memutuskan.'],
+                ['Apakah koreksi saya terlihat oleh Kepala Unit/Ruang?', 'Ya. Setelah Final, Kepala Unit/Ruang menerima notifikasi dan email "Nilai … dikoreksi Kepala Divisi". Lembar penilaiannya menandai KPI yang dikoreksi beserta nilai usulan, dan riwayat mencatat catatan serta siapa yang memutuskan.'],
             ],
         ];
     }

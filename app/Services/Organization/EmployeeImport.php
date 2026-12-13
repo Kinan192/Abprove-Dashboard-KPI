@@ -217,6 +217,15 @@ class EmployeeImport
     }
 
     /**
+     * A reference cell of the XLSX template: its drop-downs offer "KODE · Nama" (and "email · Nama" for head
+     * accounts) so the user sees what a code stands for; only the part before " · " is the code.
+     */
+    private static function code(mixed $value): string
+    {
+        return trim(explode(' · ', trim((string) $value), 2)[0]);
+    }
+
+    /**
      * Normalizes and validates staff and master rows. With $lock the referenced masters, colliding NIPs and
      * accounts are read with FOR UPDATE so a concurrent import or edit cannot slip between the check and the insert.
      */
@@ -227,7 +236,7 @@ class EmployeeImport
         $rows = collect($rows)->map(fn ($r) => [
             'line' => (int) $r['line'],
             'nip' => trim((string) ($r['nip'] ?? '')), 'full_name' => preg_replace('/\s+/u', ' ', trim((string) ($r['full_name'] ?? ''))),
-            'position_code' => trim((string) ($r['position_code'] ?? '')), 'unit_code' => trim((string) ($r['unit_code'] ?? '')),
+            'position_code' => self::code($r['position_code'] ?? ''), 'unit_code' => self::code($r['unit_code'] ?? ''),
             'effective_month' => trim((string) ($r['effective_month'] ?? '')),
         ])->sortBy('line')->values();
         $key = fn (string $value) => mb_strtolower($value);
@@ -335,8 +344,8 @@ class EmployeeImport
                 'line' => (int) $r['line'],
                 'code' => trim((string) ($r['code'] ?? '')),
                 'name' => preg_replace('/\s+/u', ' ', trim((string) ($r['name'] ?? ''))),
-            ] + ($resource === 'units' ? ['division_code' => trim((string) ($r['division_code'] ?? ''))] : [])
-              + (isset(self::HEAD_ROLES[$resource]) ? ['head' => trim((string) ($r['head'] ?? ''))] : []))->sortBy('line')->values();
+            ] + ($resource === 'units' ? ['division_code' => self::code($r['division_code'] ?? '')] : [])
+              + (isset(self::HEAD_ROLES[$resource]) ? ['head' => self::code($r['head'] ?? '')] : []))->sortBy('line')->values();
             $existing = $this->existing($resource, $rows->pluck('code')->filter()->unique()->values(), $lock);
             $lines = $rows->filter(fn ($r) => $r['code'] !== '')->groupBy(fn ($r) => $key($r['code']))->map(fn ($g) => $g->pluck('line')->all());
             $divisions = $resource === 'units' ? $this->existing('divisions', $rows->pluck('division_code')->filter()->unique()->values(), $lock) : collect();

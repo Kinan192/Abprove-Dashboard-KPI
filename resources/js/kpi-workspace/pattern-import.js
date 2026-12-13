@@ -5,6 +5,7 @@
 import { esc, heading, button, tag, note, num, table } from './markup.js';
 import { monthLabel, emptyKpi, ruleFor, pillarSuggestions } from './model.js';
 import { editor } from './formula-editor.js';
+import { UNIT_GROUPS } from './formula-config.js';
 import { csvText, CSV_TYPE } from '../abprove/csv.js';
 
 /** [header, short format hint, true when the column holds numbers]. */
@@ -39,32 +40,102 @@ function save(blob, name) {
     setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
-export async function downloadTemplate(format, month) {
+/** Fixed values of the Arah column (the importer also reads tinggi/rendah) and their meaning. */
+const DIRECTION_CHOICES = [
+    ['naik', 'Makin tinggi makin baik (mis. kepatuhan %)'],
+    ['turun', 'Makin rendah makin baik (mis. waktu tunggu, insiden)'],
+];
+/** Free rows under each list of the "Daftar pilihan" sheet, for pillars or units added by HC. */
+const LIST_FREE_ROWS = 30;
+
+/**
+ * Template download. XLSX: an empty "Pola KPI" sheet (the only sheet the importer reads) with drop-downs
+ * for Pilar and Satuan (from "Daftar pilihan", where HC may add values), a fixed naik/turun list for Arah,
+ * number checks and an input hint on every column; the sample rows live on "Contoh" so they are never
+ * imported by accident. CSV: header and sample rows (";" for Excel with an Indonesian locale).
+ */
+export async function downloadTemplate(format, month, data = {}) {
     const name = `template-pola-kpi-${month}`;
     if (format === 'csv') {
         return save(new Blob([csvText([COLUMNS.map(([h]) => h), ...SAMPLE])], { type: CSV_TYPE }), `${name}.csv`);
     }
     const { XL } = await import('../abprove/xlsx');
+    const ST = XL.ST,
+        head = (labels) => labels.map((v) => ({ v, s: ST.head }));
     // Text cells keep the "@" format so a typed formula such as "A / B" never becomes an Excel formula.
-    const cell = (v, i) => ({ v, s: COLUMNS[i][2] ? XL.ST.txtC : XL.ST.text });
+    const cell = (v, i) => ({ v, s: COLUMNS[i][2] ? ST.txtC : ST.text });
     const blank = COLUMNS.map((_, i) => cell('', i));
+    const pillars = pillarSuggestions(data),
+        units = UNIT_GROUPS.flatMap((g) => g.options.map(([value, label]) => [value, label, g.group]));
+    const listRows = Math.max(pillars.length, units.length, DIRECTION_CHOICES.length) + LIST_FREE_ROWS;
+    const lists = Array.from({ length: listRows }, (_, i) => [
+        { v: pillars[i] ?? null, s: ST.text },
+        { v: units[i]?.[0] ?? null, s: ST.text },
+        { v: units[i] ? `${units[i][1]} · ${units[i][2]}` : null, s: ST.txt },
+        ...(i < DIRECTION_CHOICES.length ? DIRECTION_CHOICES[i].map((v) => ({ v, s: ST.txt })) : []),
+    ]);
+    const last = BLANK_ROWS + 1,
+        range = (column) => `'Daftar pilihan'!$${column}$2:$${column}$${listRows + 1}`,
+        hint = (i, extra = '') => [COLUMNS[i][0], `${COLUMNS[i][1]}${extra}`];
     const sheets = [
         {
             name: 'Pola KPI',
-            cols: [26, 22, 36, 11, 9, 9, 10, 46, 22, 9, 10],
+            cols: [26, 26, 38, 12, 10, 10, 11, 46, 24, 10, 10],
             freeze: [0, 1],
-            rows: [
-                COLUMNS.map(([h]) => ({ v: h, s: XL.ST.head })),
-                ...SAMPLE.map((r) => r.map(cell)),
-                ...Array.from({ length: BLANK_ROWS }, () => blank),
+            rows: [head(COLUMNS.map(([h]) => h)), ...Array.from({ length: BLANK_ROWS }, () => blank)],
+            validations: [
+                { ref: `A2:A${last}`, prompt: hint(0, '. Satu pola boleh berisi beberapa baris KPI.') },
+                { ref: `B2:B${last}`, list: range('A'), prompt: hint(1, '. Pilih dari daftar; pilar baru: tambahkan dulu di sheet Daftar pilihan.') },
+                { ref: `C2:C${last}`, prompt: hint(2) },
+                { ref: `D2:D${last}`, list: range('B'), prompt: hint(3, '. Pilih dari daftar Satuan.') },
+                {
+                    ref: `E2:E${last}`,
+                    list: DIRECTION_CHOICES.map(([value]) => value),
+                    strict: true,
+                    prompt: ['Arah', 'naik = makin tinggi makin baik; turun = makin rendah makin baik.'],
+                },
+                { ref: `F2:F${last}`, number: 'decimal', min: 0, max: 999999999, prompt: hint(5) },
+                { ref: `G2:G${last}`, number: 'decimal', min: 0, max: 100, prompt: hint(6, '. Isi 0–100.') },
+                { ref: `H2:H${last}`, prompt: hint(7, '. Pisahkan variabel dengan titik koma.') },
+                { ref: `I2:I${last}`, prompt: hint(8, '. Pakai huruf variabel dari kolom Variabel.') },
+                { ref: `J2:K${last}`, number: 'decimal', min: 0, max: 100, prompt: ['Skor min/maks', 'Rentang skor 0–100. Kosong = 10 dan 100.'] },
             ],
         },
         {
-            name: 'Petunjuk',
-            cols: [14, 46],
+            name: 'Daftar pilihan',
+            cols: [32, 14, 40, 10, 48],
+            freeze: [0, 1],
             rows: [
-                [{ v: 'Kolom', s: XL.ST.head }, { v: 'Isi', s: XL.ST.head }],
-                ...COLUMNS.map(([h, hint]) => [{ v: h, s: XL.ST.txt }, { v: hint, s: XL.ST.txt }]),
+                head(['Pilar', 'Satuan', 'Keterangan satuan', 'Arah', 'Arti']),
+                ...lists,
+            ],
+        },
+        {
+            name: 'Contoh',
+            cols: [26, 26, 38, 12, 10, 10, 11, 46, 24, 10, 10],
+            freeze: [0, 1],
+            rows: [head(COLUMNS.map(([h]) => h)), ...SAMPLE.map((r) => r.map(cell))],
+        },
+        {
+            name: 'Petunjuk',
+            cols: [16, 90],
+            rows: [
+                [{ v: 'Petunjuk pengisian template pola KPI', s: ST.title }],
+                [{ v: 'Isi sheet "Pola KPI" saja; sheet lain hanya bantuan dan tidak ikut diimpor.', s: ST.muted }],
+                [],
+                head(['Kolom', 'Isi']),
+                ...COLUMNS.map(([h, hint], i) => [
+                    { v: h, s: ST.txt },
+                    {
+                        v: `${hint}${i === 1 || i === 3 ? ' · pilih dari daftar (sheet Daftar pilihan)' : i === 4 ? ' · pilih dari daftar' : ''}`,
+                        s: ST.txt,
+                    },
+                ]),
+                [],
+                [{ v: '• Baris dengan nama Pola yang sama menjadi satu pola; total Bobot per pola harus 100.', s: ST.muted }],
+                [{ v: '• Contoh pengisian ada di sheet "Contoh". Salin barisnya ke "Pola KPI" bila ingin dipakai.', s: ST.muted }],
+                [{ v: '• Pilar atau satuan baru: ketik di baris kosong sheet "Daftar pilihan", lalu pilih di "Pola KPI".', s: ST.muted }],
+                [{ v: '• Jangan mengubah nama sheet "Pola KPI" maupun baris judul kolomnya.', s: ST.muted }],
             ],
         },
     ];

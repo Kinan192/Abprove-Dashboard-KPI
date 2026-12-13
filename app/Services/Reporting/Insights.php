@@ -85,7 +85,7 @@ class Insights
     /** Roster subjects of the month without an assessment in the actor scope, filtered like assessments. */
     private function notStarted(AccessContext $ctx, object $cycle, bool $head, array $filters, ?object $template): Builder
     {
-        $q = $this->records->members($ctx, $head, substr($cycle->assessment_month, 0, 10))
+        $q = $this->records->subjects($ctx, $head, substr($cycle->assessment_month, 0, 10))
             ->whereNotExists($this->records->assessments($ctx)->toBase()->selectRaw('1')->where('cycle_id', $cycle->id)
                 ->where('assessment_kind', $head ? 'unit_head' : 'member')->whereColumn($head ? 'assessments.subject_user_id' : 'assessments.employee_id', 'e.id'))
             ->when(isset($filters['unit_id']), fn ($q) => $q->where('u.id', $filters['unit_id']))

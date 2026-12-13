@@ -13,7 +13,8 @@ use Illuminate\Support\Facades\DB;
  * Notifications and navigation counts of one cycle, computed in SQL. Every row has a category:
  *  - action   : needs this account's decision or attention now (returned sheet for the unit head, submission
  *               waiting for the division head, extension request for Super HC, extension decision or granted
- *               extension for the unit/division head). Shown one by one and counted on the bell.
+ *               extension for the unit/division head, Final assessment whose scores the division head corrected
+ *               for the unit head). Shown one by one and counted on the bell.
  *  - reminder : this account's own scoring not started yet. Shown as one line per group, one bell count per group.
  *  - monitor  : Super HC overview of the organisation's progress. Shown as group totals, never on the bell.
  */
@@ -144,7 +145,26 @@ class AssessmentTasks
             ));
         }
 
+        if ($ctx->role === 'kepala_unit') {
+            $query->unionAll($this->corrected($ctx, $cycle));
+        }
+
         return $query->unionAll($this->extensions($ctx, $cycle));
+    }
+
+    /**
+     * Unit head: staff assessments that became Final with at least one score corrected by the division head
+     * (on approval or kept until the period closed), so the unit head learns the proposal was changed.
+     */
+    private function corrected(AccessContext $ctx, object $cycle): Builder
+    {
+        return $this->records->assessments($ctx)->toBase()->where('cycle_id', $cycle->id)->where('status', 'final')
+            ->whereExists(fn ($q) => $q->selectRaw('1')->from('assessment_items as ri')
+                ->whereColumn('ri.assessment_id', 'assessments.id')->whereNotNull('ri.reviewed_score'))
+            ->selectRaw("CONCAT('corrected:', id, ':', lock_version) as notification_key, id as assessment_id,
+                CONCAT('EMP-', employee_id) as person_id, employee_name_snapshot as name, 'corrected' as status,
+                assessment_kind as kind, 0 as priority, 'action' as category, finalized_at as at,
+                unit_name_snapshot as detail, NULL as due");
     }
 
     /**
@@ -180,7 +200,7 @@ class AssessmentTasks
     {
         $month = substr((string) $cycle->assessment_month, 0, 10);
 
-        return $this->records->members($ctx, $head, $month)->whereNotExists(fn ($q) => $q->selectRaw('1')->from('assessments as a')
+        return $this->records->subjects($ctx, $head, $month)->whereNotExists(fn ($q) => $q->selectRaw('1')->from('assessments as a')
             ->whereColumn($head ? 'a.subject_user_id' : 'a.employee_id', 'e.id')->where('a.cycle_id', $cycle->id));
     }
 
