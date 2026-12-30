@@ -22,6 +22,9 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // Behind a reverse proxy (Docker/Dokploy: Traefik) the web server passes TRUSTED_PROXIES (docker/nginx.conf).
+        // Unset on cPanel, where PHP faces clients directly and forwarded headers must not be trusted.
+        $middleware->trustProxies(at: env('TRUSTED_PROXIES') ?: null);
         $middleware->encryptCookies(except: ['kpi_session', '__Secure-kpi_session', 'kpi_dont_remember', '__Secure-kpi_dont_remember']);
         // Worksheet names of the KPI pattern import must stay exact (e.g. "MPP " with a trailing space).
         $middleware->trimStrings(except: ['sheets.*', 'edits.*.sheet']);
