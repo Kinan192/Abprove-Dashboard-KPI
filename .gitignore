@@ -23,3 +23,6 @@
 # Audit data with real account emails (local only)
 /audit-data/
 /dist/
+
+# Database dumps (real accounts, password hashes, sessions): never commit
+/storage/app/backups/
